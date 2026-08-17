@@ -1,0 +1,108 @@
+# ===================================================================
+# Spring Boot configuration for the "dev" profile.
+#
+# This configuration overrides the application.yml file.
+#
+# The 4 group datasources below are cloned verbatim from dbtservice's
+# application-dev.yml: they point at the SAME physical SQL Server databases
+# (EB99_GR1 / EB99_GR2) where the MaterialGoods table actually lives - see
+# material-goods-matching-plan.md mục 0 for why this service reads it
+# directly instead of through dbtservice's own DataSourceRouting.
+#
+# The routing key selected per-call ("133_1" | "133_2" | "200_1" | "200_2")
+# is passed in by the caller (dbtservice) as gRPC metadata - see
+# vn.softdreams.materialmatchingservice.grpc.GrpcRoutingInterceptor.
+# ===================================================================
+
+spring:
+  datasource133Group1:
+    type: com.zaxxer.hikari.HikariDataSource
+    url: jdbc:sqlserver://10.100.122.150:1433;database=EB99_GR1
+    username: sa
+    password: 3yR8^0TMVAV
+    poolName: mmsGroup133_1
+    hikari:
+      auto-commit: false
+      data-source-properties:
+        cachePrepStmts: true
+        prepStmtCacheSize: 250
+        prepStmtCacheSqlLimit: 2048
+        useServerPrepStmts: true
+      maximumPoolSize: 20
+      maxLifetime: 120000
+      connectionTimeout: 45000
+      keepaliveTime: 60000
+    jpa:
+      database-platform: org.hibernate.dialect.SQLServer2012Dialect
+      database: SQL_SERVER
+      show-sql: true
+  datasource133Group2:
+    type: com.zaxxer.hikari.HikariDataSource
+    url: jdbc:sqlserver://10.100.122.166:1433;database=EB99_GR2
+    username: sa
+    password: 123456a@
+    poolName: mmsGroup133_2
+    hikari:
+      auto-commit: false
+      data-source-properties:
+        cachePrepStmts: true
+        prepStmtCacheSize: 250
+        prepStmtCacheSqlLimit: 2048
+        useServerPrepStmts: true
+      maximumPoolSize: 20
+      maxLifetime: 120000
+      keepaliveTime: 60000
+      connectionTimeout: 45000
+    jpa:
+      database-platform: org.hibernate.dialect.SQLServer2012Dialect
+      database: SQL_SERVER
+      show-sql: true
+  datasource200Group1:
+    type: com.zaxxer.hikari.HikariDataSource
+    url: jdbc:sqlserver://10.100.122.150:1433;database=EB99_GR1
+    username: sa
+    password: 3yR8^0TMVAV
+    poolName: mmsGroup200_1
+    hikari:
+      auto-commit: false
+      data-source-properties:
+        cachePrepStmts: true
+        prepStmtCacheSize: 250
+        prepStmtCacheSqlLimit: 2048
+        useServerPrepStmts: true
+      maximumPoolSize: 20
+      maxLifetime: 300000
+      connectionTimeout: 45000
+    jpa:
+      database-platform: org.hibernate.dialect.SQLServer2012Dialect
+      database: SQL_SERVER
+      show-sql: true
+  datasource200Group2:
+    type: com.zaxxer.hikari.HikariDataSource
+    url: jdbc:sqlserver://10.100.122.166:1433;database=EB99_GR2
+    username: sa
+    password: 123456a@
+    poolName: mmsGroup200_2
+    hikari:
+      auto-commit: false
+      data-source-properties:
+        cachePrepStmts: true
+        prepStmtCacheSize: 250
+        prepStmtCacheSqlLimit: 2048
+        useServerPrepStmts: true
+      maximumPoolSize: 20
+      maxLifetime: 300000
+      connectionTimeout: 45000
+    jpa:
+      database-platform: org.hibernate.dialect.SQLServer2012Dialect
+      database: SQL_SERVER
+      show-sql: true
+  liquibase:
+    enabled: false
+
+server:
+  port: 8086
+
+grpc:
+  server:
+    port: 9095

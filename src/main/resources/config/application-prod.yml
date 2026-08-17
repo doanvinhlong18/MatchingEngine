@@ -1,0 +1,122 @@
+# ===================================================================
+# Spring Boot configuration for the "prod" profile.
+#
+# This configuration overrides the application.yml file.
+#
+# The 4 group datasources below are cloned verbatim from dbtservice's
+# application-prod.yml - same physical databases dbtservice's own
+# DatabaseConfiguration routes to for MaterialGoods.
+# ===================================================================
+
+logging:
+  level:
+    ROOT: INFO
+    tech.jhipster: INFO
+    vn.softdreams.materialmatchingservice: INFO
+
+management:
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+        web:
+          exposure:
+            include: [ 'health', 'logfile', 'loggers', 'prometheus', 'actuator' ]
+
+spring:
+  datasource133Group1:
+    type: com.zaxxer.hikari.HikariDataSource
+    url: jdbc:sqlserver://10.110.122.35:1433;database=EASYBOOKS134;multiSubnetFailover=true;
+    username: applogin
+    password: 3Wt8-61x&gT_
+    poolName: mmsGroup133_1
+    hikari:
+      auto-commit: false
+      data-source-properties:
+        cachePrepStmts: true
+        prepStmtCacheSize: 250
+        prepStmtCacheSqlLimit: 2048
+        useServerPrepStmts: true
+      maximumPoolSize: 20
+      maxLifetime: 120000
+      connectionTimeout: 45000
+      keepaliveTime: 60000
+    jpa:
+      database-platform: org.hibernate.dialect.SQLServer2012Dialect
+      database: SQL_SERVER
+      show-sql: false
+  datasource133Group2:
+    type: com.zaxxer.hikari.HikariDataSource
+    url: jdbc:sqlserver://10.110.122.38:1433;database=EASYBOOKS134_Cluster_2;multiSubnetFailover=true;
+    username: applogin
+    password: 3Wt8-61x&gT_
+    poolName: mmsGroup133_2
+    hikari:
+      auto-commit: false
+      data-source-properties:
+        cachePrepStmts: true
+        prepStmtCacheSize: 250
+        prepStmtCacheSqlLimit: 2048
+        useServerPrepStmts: true
+      maximumPoolSize: 20
+      maxLifetime: 120000
+      keepaliveTime: 60000
+      connectionTimeout: 45000
+    jpa:
+      database-platform: org.hibernate.dialect.SQLServer2012Dialect
+      database: SQL_SERVER
+      show-sql: false
+  datasource200Group1:
+    type: com.zaxxer.hikari.HikariDataSource
+    url: jdbc:sqlserver://10.110.122.43:1433;database=EASYBOOKS
+    username: applogin
+    password: 3Wt8-61x&gT_
+    poolName: mmsGroup200_1
+    hikari:
+      auto-commit: false
+      data-source-properties:
+        cachePrepStmts: true
+        prepStmtCacheSize: 250
+        prepStmtCacheSqlLimit: 2048
+        useServerPrepStmts: true
+      maximumPoolSize: 20
+      maxLifetime: 300000
+      connectionTimeout: 45000
+    jpa:
+      database-platform: org.hibernate.dialect.SQLServer2012Dialect
+      database: SQL_SERVER
+      show-sql: false
+  datasource200Group2:
+    type: com.zaxxer.hikari.HikariDataSource
+    url: jdbc:sqlserver://10.110.122.31:1433;database=EasyBooks_Cluster_2
+    username: applogin
+    password: 3Wt8-61x&gT_
+    poolName: mmsGroup200_2
+    hikari:
+      auto-commit: false
+      data-source-properties:
+        cachePrepStmts: true
+        prepStmtCacheSize: 250
+        prepStmtCacheSqlLimit: 2048
+        useServerPrepStmts: true
+      maximumPoolSize: 20
+      maxLifetime: 300000
+      connectionTimeout: 45000
+    jpa:
+      database-platform: org.hibernate.dialect.SQLServer2012Dialect
+      database: SQL_SERVER
+      show-sql: false
+  liquibase:
+    enabled: false
+
+server:
+  port: 8086
+  shutdown: graceful
+  compression:
+    enabled: true
+    mime-types: text/html,text/xml,text/plain,text/css,application/javascript,application/json,image/svg+xml
+    min-response-size: 1024
+
+grpc:
+  server:
+    port: 9095

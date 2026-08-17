@@ -1,0 +1,31 @@
+syntax = "proto3";
+
+package materialmatchingservice.match;
+
+option java_multiple_files = true;
+option java_package = "vn.softdreams.grpc.materialmatching";
+option java_outer_classname = "MaterialMatchingProto";
+
+service MaterialMatchingGrpcService {
+    rpc Match (MatchRequest) returns (MatchResponse);
+}
+
+// match(UUID companyId, List<String> descriptions) -> List<MaterialGoodsMatch>
+// Result list is always the same length/order as the request's descriptions list -
+// callers zip by index instead of re-matching by name (see material-goods-matching-plan.md mục 0.6).
+message MatchRequest {
+    string          company_id   = 1; // UUID
+    repeated string descriptions = 2;
+}
+
+message MaterialGoodsMatch {
+    bool   matched             = 1;
+    string material_goods_id   = 2; // UUID, empty if unmatched
+    string material_goods_code = 3; // empty if unmatched
+    string material_goods_name = 4; // empty if unmatched
+    double score               = 5; // confidence score, 0 if unmatched
+}
+
+message MatchResponse {
+    repeated MaterialGoodsMatch results = 1; // same order/count as request.descriptions
+}
