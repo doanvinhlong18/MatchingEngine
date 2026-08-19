@@ -6,26 +6,70 @@ option java_multiple_files = true;
 option java_package = "vn.softdreams.grpc.materialmatching";
 option java_outer_classname = "MaterialMatchingProto";
 
-service MaterialMatchingGrpcService {
+// Contract per material-goods-matching-plan.md muc 23 (Match/SubmitFeedback, results keyed by
+// raw description string - NOT positional index, mirrors dbtservice's own
+// Map<String, List<MaterialGoodsDTO>> shape for Luong 2). The routing key ("133_1" | "133_2" |
+// "200_1" | "200_2") is sent as gRPC metadata (key "routing-key"), not a message field - same
+// pattern as dbtservice's existing typeApp metadata for PPBillTax/SABillTax
+// (see GrpcRoutingInterceptor).
+service MaterialMatchingService {
     rpc Match (MatchRequest) returns (MatchResponse);
+    rpc SubmitFeedback (MappingFeedbackRequest) returns (MappingFeedbackResponse);
 }
 
-// match(UUID companyId, List<String> descriptions) -> List<MaterialGoodsMatch>
-// Result list is always the same length/order as the request's descriptions list -
-// callers zip by index instead of re-matching by name (see material-goods-matching-plan.md mục 0.6).
 message MatchRequest {
-    string          company_id   = 1; // UUID
-    repeated string descriptions = 2;
+    repeated string descriptions  = 1; // TOAN BO item cua invoice, khong filter truoc (muc 0.6 diem 1-2)
+    string          company_id    = 2; // UUID
+    string          user_id       = 3;
+    string          source_system = 4;
 }
 
-message MaterialGoodsMatch {
-    bool   matched             = 1;
-    string material_goods_id   = 2; // UUID, empty if unmatched
-    string material_goods_code = 3; // empty if unmatched
-    string material_goods_name = 4; // empty if unmatched
-    double score               = 5; // confidence score, 0 if unmatched
+// Mot dong ket qua = 1 don vi tinh cua 1 MaterialGoods da match - cac field material_goods_*
+// lap lai giong nhau tren moi dong cung nhom, chi khac unit_id/unit_name/convert_rate/... .
+// Giu nguyen shape phang nay (khong gop unit vao 1 list rieng) de khop 1-1 voi
+// core.eb.model.dto.MaterialGoodsDTO ma FE dang dung (muc 0.6 diem 6).
+message MaterialGoodsRow {
+    string material_goods_id      = 1; // UUID
+    string material_goods_code    = 2;
+    string material_goods_name    = 3;
+    string repository_id          = 4; // UUID
+    string reponsitory_account    = 5; // giu dung ten field (co loi chinh ta) khop MaterialGoodsDTO
+    string revenue_account        = 6;
+    string expense_account        = 7;
+    string unit_id                = 8; // UUID
+    string unit_name              = 9;
+    double convert_rate           = 10;
+    string formula                = 11;
+    bool   main_unit               = 12;
+    int32  order_number           = 13;
+}
+
+message MatchedMaterialGoods {
+    double                    score = 1;
+    repeated MaterialGoodsRow rows  = 2; // TAT CA don vi tinh cua dung 1 MaterialGoods nay
+}
+
+message InvoiceMatchingResult {
+    string                          status     = 1; // AUTO_MATCHED | SUGGESTED | UNMATCHED
+    double                          confidence = 2;
+    MatchedMaterialGoods            matched    = 3; // co mat khi status != UNMATCHED (muc 3.2/3.3)
+    repeated MatchedMaterialGoods   candidates = 4; // Top-K vat tu khac co the la ung vien (muc 3.2)
 }
 
 message MatchResponse {
-    repeated MaterialGoodsMatch results = 1; // same order/count as request.descriptions
+    map<string, InvoiceMatchingResult> results = 1; // key = raw description (trung key neu 2 dong giong mo ta)
+}
+
+message MappingFeedbackRequest {
+    string          company_id                 = 1; // UUID
+    string          user_id                    = 2;
+    string          invoice_id                 = 3;
+    string          external_item_id           = 4;
+    string          raw_input                  = 5;
+    string          selected_material_goods_id = 6; // UUID
+    repeated string presented_candidates       = 7; // UUID list, cac candidate da hien thi cho user chon
+}
+
+message MappingFeedbackResponse {
+    bool success = 1;
 }

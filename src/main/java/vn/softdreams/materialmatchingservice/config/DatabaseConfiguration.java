@@ -109,7 +109,11 @@ public class DatabaseConfiguration {
         EntityManagerFactoryBuilder builder,
         @Qualifier("dataSource") DataSource dataSource
     ) {
-        return builder.dataSource(dataSource).packages("core.eb.model.domain").persistenceUnit("materialMatchingPU").build();
+        return builder
+            .dataSource(dataSource)
+            .packages("core.eb.model.domain", "vn.softdreams.materialmatchingservice.domain")
+            .persistenceUnit("materialMatchingPU")
+            .build();
     }
 
     @Primary
