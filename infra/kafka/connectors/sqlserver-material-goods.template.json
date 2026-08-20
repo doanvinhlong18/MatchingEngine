@@ -1,0 +1,25 @@
+{
+  "name": "material-goods-sqlserver-local",
+  "config": {
+    "connector.class": "io.debezium.connector.sqlserver.SqlServerConnector",
+    "tasks.max": "1",
+    "database.hostname": "set-by-register-script",
+    "database.port": "1433",
+    "database.user": "set-by-register-script",
+    "database.password": "set-by-register-script",
+    "database.names": "set-by-register-script",
+    "topic.prefix": "cdc.local",
+    "table.include.list": "dbo.MaterialGoods,dbo.MaterialGoodsConvertUnit,dbo.Unit",
+    "schema.history.internal.kafka.bootstrap.servers": "kafka:29092",
+    "schema.history.internal.kafka.topic": "schemahistory.material-goods-local",
+    "schema.history.internal.store.only.captured.tables.ddl": "true",
+    "snapshot.mode": "initial",
+    "include.schema.changes": "false",
+    "tombstones.on.delete": "true",
+    "heartbeat.interval.ms": "10000",
+    "driver.encrypt": "true",
+    "driver.trustServerCertificate": "true",
+    "custom.metric.tags": "pipeline=material-goods,environment=local"
+  }
+}
+
