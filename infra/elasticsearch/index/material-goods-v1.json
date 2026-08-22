@@ -1,0 +1,70 @@
+{
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0,
+    "analysis": {
+      "normalizer": {
+        "material_keyword_normalizer": {
+          "type": "custom",
+          "filter": ["lowercase", "asciifolding"]
+        }
+      },
+      "analyzer": {
+        "material_text_analyzer": {
+          "type": "custom",
+          "tokenizer": "standard",
+          "filter": ["lowercase", "asciifolding"]
+        }
+      }
+    }
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "properties": {
+      "documentId": {"type": "keyword"},
+      "sourceId": {"type": "keyword"},
+      "database": {"type": "keyword"},
+      "companyId": {"type": "keyword"},
+      "materialGoodsId": {"type": "keyword"},
+      "isActive": {"type": "boolean"},
+      "tombstone": {"type": "boolean"},
+      "materialGoodsCode": {
+        "type": "keyword",
+        "normalizer": "material_keyword_normalizer"
+      },
+      "materialGoodsName": {
+        "type": "text",
+        "analyzer": "material_text_analyzer",
+        "fields": {
+          "raw": {"type": "keyword", "normalizer": "material_keyword_normalizer"}
+        }
+      },
+      "materialGoodsType": {"type": "integer"},
+      "normalizedCode": {"type": "keyword"},
+      "normalizedName": {"type": "keyword"},
+      "searchText": {"type": "text", "analyzer": "material_text_analyzer"},
+      "semanticText": {"type": "keyword", "index": false, "doc_values": false},
+      "repositoryId": {"type": "keyword"},
+      "reponsitoryAccount": {"type": "keyword"},
+      "revenueAccount": {"type": "keyword"},
+      "expenseAccount": {"type": "keyword"},
+      "units": {
+        "type": "object",
+        "enabled": false
+      },
+      "embeddingModelId": {"type": "keyword"},
+      "embedding": {
+        "type": "dense_vector",
+        "dims": 384,
+        "index": true,
+        "similarity": "cosine",
+        "index_options": {"type": "hnsw", "m": 16, "ef_construction": 100}
+      },
+      "sourcePosition": {"type": "object", "enabled": false},
+      "indexTopic": {"type": "keyword"},
+      "indexPartition": {"type": "integer"},
+      "indexOffset": {"type": "long"},
+      "indexedAt": {"type": "date", "format": "epoch_millis"}
+    }
+  }
+}

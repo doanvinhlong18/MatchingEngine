@@ -1,0 +1,18 @@
+[
+  {
+    "sourceId": "eb99-gr1",
+    "databaseName": "EB99_GR1",
+    "connectorName": "material-goods-eb99-gr1-local",
+    "topicPrefix": "cdc.eb99-gr1",
+    "schemaHistoryTopic": "schemahistory.material-goods-eb99-gr1-local",
+    "credentialPrefix": "MATERIAL_CDC_GR1"
+  },
+  {
+    "sourceId": "eb99-gr2",
+    "databaseName": "EB99_GR2",
+    "connectorName": "material-goods-eb99-gr2-local",
+    "topicPrefix": "cdc.eb99-gr2",
+    "schemaHistoryTopic": "schemahistory.material-goods-eb99-gr2-local",
+    "credentialPrefix": "MATERIAL_CDC_GR2"
+  }
+]

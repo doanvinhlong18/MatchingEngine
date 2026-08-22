@@ -1,7 +1,7 @@
 # Material Goods Matching — Architecture Plan
 
-> Cập nhật: 2026-08-19
-> Tài liệu này phân biệt rõ **hệ thống đang chạy** và **kiến trúc dự kiến**. Nội dung ở phần “Roadmap semantic” chưa được triển khai.
+> Cập nhật: 2026-08-21
+> Tài liệu này phân biệt rõ **hệ thống đang chạy**, **baseline ONNX đã benchmark** và **kiến trúc TEI dự kiến**. Hạng mục TEI chưa được triển khai runtime.
 
 ## 1. Mục tiêu nghiệp vụ
 
@@ -34,11 +34,14 @@ Quy ước UX hiện tại:
 | Alias dictionary | Có code; chỉ có tác dụng khi bảng/dữ liệu alias tồn tại |
 | Unit normalization và trích xuất thuộc tính cơ bản | Có code; thuộc tính chưa tham gia reject/rerank |
 | Feedback vào `MaterialGoodsMappingHistory` | Có code; cần migration DB tương ứng |
-| Kafka infrastructure | **Chỉ production có sẵn**; local/dev/UAT chưa có và phải provision từ đầu; chưa tham gia runtime matching hiện tại |
-| CDC → Kafka catalog synchronization | **Chưa triển khai** |
-| Semantic search/embedding/vector search | **Chưa triển khai** |
-| Elasticsearch/OpenSearch | **Chưa triển khai** |
-| BGE-M3, cross-encoder, Learning-to-Rank | **Chưa triển khai** |
+| Kafka infrastructure | Local Kafka/Connect/UI `4.0.2` đã chạy; dev/UAT chưa provision; production dùng cluster có sẵn |
+| CDC → Kafka catalog synchronization | Đã có topics, connector/scripts cho GR1/GR2; live connector/probe còn chờ credential non-production |
+| Elasticsearch hybrid BM25 + kNN + RRF | **Đã triển khai/benchmark local; chưa đạt quality gate** |
+| Elasticsearch | **Đã dựng local `8.19.20`; read alias production chưa switch** |
+| Local ONNX `multilingual-e5-small` | **Baseline kỹ thuật đã triển khai; sẽ được thay bằng TEI** |
+| TEI embedding/reranker | **Đã chốt kiến trúc; chưa triển khai runtime** |
+| ML Service tự viết | **Loại khỏi kế hoạch** |
+| Learning-to-Rank | **Chưa triển khai** |
 
 ## 3. Kiến trúc đang chạy
 
@@ -61,7 +64,7 @@ FE
   <- Top-1 + candidate groups
 ```
 
-Material Matching Service chưa gọi Elasticsearch, embedding service hoặc reranker service.
+Material Matching Service đã có feature-flag `legacy/shadow/hybrid`, Elasticsearch hybrid retrieval và embedding ONNX nội bộ. Đây là baseline kỹ thuật hiện tại, không phải kiến trúc inference đích. Mặc định vẫn là `legacy`; `hybrid` chưa được bật vì benchmark local chưa đạt quality gate. Kiến trúc đích dùng hai TEI service độc lập cho embedding và reranker, không tự viết ML Service.
 
 ## 4. Hai luồng phục vụ màn hình
 
@@ -216,7 +219,7 @@ Các kiểm tra trên xác nhận coverage và contract; chưa phải benchmark 
 
 ## 8. Roadmap semantic — chưa triển khai
 
-Semantic retrieval chỉ bắt đầu sau khi có tập đánh giá và baseline lexical đáng tin cậy. Đồng bộ incremental dùng **CDC + Kafka consumer**, không dùng Transactional Outbox và không dùng Redis làm transaction orchestrator. Kafka hiện chỉ có ở production; local/dev/UAT phải dựng mới trước khi phát triển và kiểm thử pipeline CDC.
+Semantic retrieval chỉ bắt đầu sau khi có tập đánh giá và baseline lexical đáng tin cậy. Đồng bộ incremental dùng **CDC + Kafka consumer**, không dùng Transactional Outbox và không dùng Redis làm transaction orchestrator. Local Kafka/Connect/UI đã được dựng từ source control; dev/UAT vẫn phải provision độc lập trước khi kiểm thử production-like.
 
 ### 8.1. Quyết định đồng bộ dữ liệu
 
@@ -234,13 +237,13 @@ Các ràng buộc đã chốt:
 Kafka không phải dependency có sẵn ở mọi môi trường:
 
 - **Production**: đã có Kafka cluster dùng chung; Phase 2 chỉ onboarding namespace/topic, ACL, quota, Kafka Connect/CDC connector và dashboard cho Matching Engine.
-- **Local**: phải dựng mới một KRaft combined node bằng Docker Compose, persistent volume và listener tách host/container để phát triển độc lập.
+- **Local**: đã dựng một KRaft combined node bằng Docker Compose, persistent volume, Kafka Connect và Kafka UI; Phase 2.3 đã nối live GR1/GR2 và Phase 2.4 normalizer đã pass staged probe.
 - **Dev/UAT**: phải provision cluster riêng từ đầu; không kết nối ngược vào production. Tối thiểu phải có KRaft broker/controller, persistent storage, Kafka Connect cài CDC plugin, topic nội bộ của Connect, raw/normalized/retry/DLQ topics và monitoring.
 - **Production-like UAT**: topology, replication factor, `min.insync.replicas`, authentication và retention phải gần production đủ để test restart, rebalance, replay và broker failure.
 
 Kafka broker đơn lẻ chưa tạo thành CDC pipeline. SQL Server phải enable CDC ở database/table; Kafka Connect + Debezium (hoặc connector tương đương đã được duyệt) chịu trách nhiệm snapshot, đọc LSN và publish raw change events. Mỗi môi trường có bootstrap servers, credentials, cluster ID và topic prefix riêng qua configuration/secret; không hardcode địa chỉ production trong source code.
 
-Deliverable hạ tầng Phase 2 gồm cấu hình tái tạo được trong `infra/kafka/`: Docker Compose cho local, connector templates, topic bootstrap script, health check và runbook. Việc dựng hạ tầng non-production là công việc bắt buộc của Phase 2, không phải giả định đầu vào.
+Deliverable local trong `infra/kafka/` đã có Docker Compose, hai-source connector template/config, topic bootstrap, health check, CDC preflight/staged probe, normalizer retry/DLQ replay và runbook. Dev/UAT vẫn là deliverable chưa hoàn thành, không phải giả định đầu vào.
 
 CDC phù hợp hơn polling theo `UpdatedDate` vì CDC cung cấp commit position thật của nguồn như LSN/WAL/binlog. Timestamp hoặc `rowversion` không phải commit watermark an toàn: một transaction bắt đầu trước nhưng commit muộn có thể bị bỏ qua sau khi job đã nâng watermark.
 
@@ -251,9 +254,10 @@ Redis không nằm trong data plane. Kafka đã cung cấp topic, partition, con
 Raw CDC topic giữ format theo connector/source, ví dụ:
 
 ```text
-cdc.<sourceId>.dbo.MaterialGoods
-cdc.<sourceId>.dbo.MaterialGoodsConvertUnit
-cdc.<sourceId>.dbo.Unit
+cdc.<sourceId>.<database>.dbo.MaterialGoods
+cdc.<sourceId>.<database>.dbo.MaterialGoodsConvertUnit
+cdc.<sourceId>.<database>.dbo.Unit
+cdc.<sourceId>.<database>.dbo.MaterialAlias
 ```
 
 `sourceId` xác định cluster/database vật lý. Với backend khác SQL Server, connector vẫn phát raw event riêng nhưng normalizer phải chuyển về một canonical envelope chung.
@@ -262,6 +266,7 @@ Change normalizer đọc raw CDC topics và phát aggregate key vào topic:
 
 ```text
 material-goods-dirty-v1
+material-alias-dirty-v1
 ```
 
 Key bắt buộc:
@@ -283,7 +288,7 @@ Value tối thiểu:
 }
 ```
 
-Topic dirty có thể bật log compaction vì downstream chỉ cần biết aggregate phải được build lại từ trạng thái mới nhất, không cần tái hiện mọi intermediate state.
+Hai dirty topic bật log compaction. Catalog dùng key `sourceId|companyId|materialGoodsId`; alias dùng `sourceId|GLOBAL|alias` hoặc `sourceId|companyId|alias`. Alias thay đổi cache/query expansion, không làm dirty toàn bộ catalog.
 
 ### 8.4. Eventual consistency giữa nhiều bảng
 
@@ -292,6 +297,7 @@ Normalizer ánh xạ thay đổi về MaterialGoods ID:
 - `MaterialGoods` thay đổi → phát chính ID đó.
 - `MaterialGoodsConvertUnit` thay đổi → phát `MaterialGoodsID` liên quan.
 - `Unit` thay đổi → tìm các MaterialGoods đang dùng Unit đó và phát dirty event theo batch.
+- `MaterialAlias` thay đổi → phát alias dirty theo scope global/company, không fan-out MaterialGoods.
 
 Indexer consumer debounce/coalesce dirty keys, sau đó đọc lại aggregate hiện tại từ source DB. Nếu VTHH còn active thì build document, tạo embedding và upsert index; nếu đã xóa/inactive thì delete document. Không cần cố ghép payload của nhiều row event thành một transaction nghiệp vụ.
 
@@ -313,6 +319,17 @@ material-goods-index-retry-1m-v1
 material-goods-index-retry-10m-v1
 material-goods-index-dlq-v1
 ```
+
+Normalizer đã triển khai riêng ba tầng retry và DLQ:
+
+```text
+material-change-normalizer-retry-1m-v1
+material-change-normalizer-retry-10m-v1
+material-change-normalizer-retry-1h-v1
+material-change-normalizer-dlq-v1
+```
+
+Consumer không commit raw/retry offset trước khi dirty event, retry envelope hoặc poison DLQ được Kafka ACK. Lỗi transient sau ba retry nhanh đi qua `1m → 10m → 1h`; tầng `1h` tiếp tục quay vòng. Lỗi lập trình/unknown lưu bản sao diagnostic, pause đúng partition và không commit qua offset lỗi. Vì retry chỉ mang identity của raw record và downstream reload DB hiện tại, event retry cũ không ghi trạng thái snapshot cũ đè lên event mới.
 
 ### 8.6. Watermark và last committed batch
 
@@ -349,14 +366,14 @@ Kafka retention phải lớn hơn thời gian full reindex tối đa cộng th�
 
 ### 8.8. Semantic retrieval sau khi có dữ liệu đồng bộ
 
-1. Tạo embedding cho mô tả và VTHH.
+1. TEI embedding tạo vector cho mô tả và VTHH.
 2. Vector kNN retrieval để bổ sung candidate ngữ nghĩa.
 3. Hợp nhất lexical candidate và semantic candidate.
 4. Attribute validation trước rerank.
-5. Có thể dùng cross-encoder trên shortlist nếu benchmark chứng minh có lợi.
+5. TEI reranker chấm lại shortlist nếu benchmark chứng minh có lợi.
 6. Giữ nguyên nguyên tắc Top-1 auto-fill + Top-K cho người dùng sửa.
 
-Elasticsearch và BGE-M3 là phương án đang được đề xuất, **không phải thành phần hiện có và chưa nên coi là quyết định production cuối cùng**. Cần benchmark ít nhất một model tiếng Việt/multilingual và đo Precision@1, Recall@5, MRR, latency, RAM trước khi chốt.
+Elasticsearch `8.19.20` và `intfloat/multilingual-e5-small` ONNX 384 chiều đã được triển khai local làm baseline. Benchmark held-out hiện đạt Accuracy@1 `94,12%`, Recall@5 `98,69%`, batch 153 query `3,599s`, warmed p95 single-query `1,092s`; chưa đạt gate `94,77%` và `500ms`. Khi chuyển sang TEI phải chạy lại cùng benchmark, full reindex bằng đúng model revision và chỉ được bật `hybrid` nếu quality gate pass.
 
 Semantic không thay thế lexical. Pipeline đích phải hybrid để exact code/name vẫn thắng khi có bằng chứng mạnh.
 
@@ -381,3 +398,58 @@ Coverage 100% không được dùng thay cho Precision@1.
 5. CompanyID phải đi xuyên suốt và bind bằng Hibernate UUID mapping hiện có.
 6. Không tuyên bố semantic search cho tới khi có embedding/vector retrieval chạy thật.
 7. Mọi thay đổi ranking phải có test và được đo trên tập query có nhãn.
+
+## 11. Baseline Hybrid MVP đã triển khai
+
+Pipeline local hiện tại vẫn dùng ONNX trong process:
+
+```text
+SQL Server → Debezium → Kafka raw → material-change-normalizer-v1
+           → material-goods-dirty-v1 → material-search-indexer-v1
+           → reload aggregate → local ONNX passage embedding → Elasticsearch
+
+Request → QueryProcessor/alias expansion → local ONNX query embedding
+        → BM25 Top-50 + kNN Top-50 → RRF(k=60) → exact override → Top-1/Top-5
+```
+
+Indexer không lưu snapshot `before/after` vào dirty event; nó luôn reload trạng thái hiện tại. Delete/inactive/company move được ghi tombstone `isActive=false`. Snapshot dùng external version `1`, live Kafka record dùng `dirtyOffset+2`; cùng document key luôn giữ partition vì không tăng partition count tại chỗ.
+
+Mode rollout:
+
+- `legacy`: mặc định và trả kết quả SQL/Java hiện tại;
+- `shadow`: chạy hybrid để so sánh nhưng vẫn trả legacy;
+- `hybrid`: chỉ bật sau full reindex READY và quality gate pass.
+
+Kết quả hiện tại chưa cho phép bật `hybrid`. Việc tiếp theo là tune trên `queries-dev.json` (ưu tiên giảm regression nhóm bút và giảm inference latency), sau đó chạy lại đúng held-out `queries-test.json` một lần để quyết định.
+
+## 12. Kiến trúc inference đích với TEI
+
+Không tạo Remote ML Service riêng. Dùng hai TEI deployment độc lập:
+
+| Service | Model ban đầu | Vai trò |
+|---|---|---|
+| `tei-embedding` | `intfloat/multilingual-e5-small` | Batch passage embedding cho indexer và query embedding cho request |
+| `tei-reranker` | `Alibaba-NLP/gte-multilingual-reranker-base` | Cross-encoder rerank shortlist sau RRF và attribute validation |
+
+Pipeline đích:
+
+```text
+SQL Server → CDC/Kafka → Indexer → TEI embedding → Elasticsearch
+
+Request → QueryProcessor → TEI embedding
+        → BM25 + kNN → RRF → attribute validation
+        → TEI reranker trên Top-N → exact override → Top-1/Top-5
+```
+
+Quy tắc triển khai:
+
+1. Hai TEI service chạy container riêng, scale và rollback độc lập.
+2. Pin TEI image bằng immutable digest và pin model bằng Hugging Face commit SHA; không dùng `latest` hoặc `main`.
+3. `TeiEmbeddingProvider` thay `LocalOnnxEmbeddingProvider` qua interface `EmbeddingProvider` hiện có.
+4. Indexer gọi TEI theo batch tối đa 32; lỗi timeout/network đi vào retry hiện có và không commit Kafka offset sớm.
+5. Query embedding lỗi thì fallback Elasticsearch lexical-only hoặc legacy; reranker lỗi thì giữ nguyên thứ tự RRF/exact hiện có.
+6. Embedding request luôn dùng prefix `query:`/`passage:` và `normalize=true`.
+7. Thay embedding model hoặc revision phải tạo Elasticsearch generation mới, full reindex, benchmark rồi atomic-switch alias.
+8. Thay riêng reranker không cần reindex nhưng phải chạy evaluation và rollout bằng feature flag.
+9. Fine-tuned model phải được merge đầy đủ, push lên Hugging Face repository, pin revision và phục vụ lại bằng TEI; TEI chỉ inference, không thực hiện training.
+10. Chỉ gỡ ONNX Runtime/DJL và model artifact local sau khi TEI pass parity, accuracy, latency, fallback và staged full-reindex test.

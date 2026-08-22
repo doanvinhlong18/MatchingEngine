@@ -1,0 +1,322 @@
+# Material Goods Elasticsearch queries
+#
+# Dùng tại http://localhost:5601/app/dev_tools#/console
+# Copy một query, đặt con trỏ trong query rồi nhấn Ctrl+Enter.
+#
+# Giá trị cần thay:
+# - eb99-gr1 có thể đổi thành eb99-gr2.
+# - THAY_COMPANY_ID là UUID công ty.
+# - THAY_MATERIAL_GOODS_ID là UUID VTHH.
+#
+# Luôn loại embedding khỏi _source khi xem document vì vector có 384 chiều.
+
+
+### 1. Health, index và alias
+
+GET _cluster/health
+
+GET _cat/indices/material-goods-*?v&s=index
+
+GET _cat/aliases/material-goods-*?v&s=alias,index
+
+
+### 2. Mapping
+
+GET material-goods-write-v1/_mapping
+
+
+### 3. Đếm toàn bộ document
+
+GET material-goods-write-v1/_count
+
+
+### 4. Đếm VTHH active
+
+GET material-goods-write-v1/_count
+{
+  "query": {
+    "term": {
+      "isActive": true
+    }
+  }
+}
+
+
+### 5. Xem 20 document mới nhất
+
+GET material-goods-write-v1/_search
+{
+  "size": 20,
+  "sort": [
+    { "indexedAt": "desc" }
+  ],
+  "_source": {
+    "excludes": ["embedding"]
+  },
+  "query": {
+    "match_all": {}
+  }
+}
+
+
+### 6. Thống kê theo source, trạng thái và model embedding
+
+GET material-goods-write-v1/_search
+{
+  "size": 0,
+  "aggs": {
+    "by_source": {
+      "terms": { "field": "sourceId", "size": 20 }
+    },
+    "by_active": {
+      "terms": { "field": "isActive", "size": 2 }
+    },
+    "by_embedding_model": {
+      "terms": { "field": "embeddingModelId", "size": 10 }
+    }
+  }
+}
+
+
+### 7. Xem công ty nào có nhiều document nhất
+
+GET material-goods-write-v1/_search
+{
+  "size": 0,
+  "aggs": {
+    "by_source": {
+      "terms": { "field": "sourceId", "size": 20 },
+      "aggs": {
+        "top_companies": {
+          "terms": { "field": "companyId", "size": 50 }
+        }
+      }
+    }
+  }
+}
+
+
+### 8. Xem VTHH active của một source và công ty
+
+GET material-goods-write-v1/_search
+{
+  "size": 50,
+  "_source": {
+    "excludes": ["embedding"]
+  },
+  "query": {
+    "bool": {
+      "filter": [
+        { "term": { "sourceId": "eb99-gr1" }},
+        { "term": { "companyId": "THAY_COMPANY_ID" }},
+        { "term": { "isActive": true }}
+      ]
+    }
+  },
+  "sort": [
+    { "materialGoodsCode": "asc" }
+  ]
+}
+
+
+### 9. Tìm theo materialGoodsId
+
+GET material-goods-write-v1/_search
+{
+  "size": 10,
+  "version": true,
+  "_source": {
+    "excludes": ["embedding"]
+  },
+  "query": {
+    "bool": {
+      "filter": [
+        { "term": { "sourceId": "eb99-gr1" }},
+        { "term": { "companyId": "THAY_COMPANY_ID" }},
+        { "term": { "materialGoodsId": "THAY_MATERIAL_GOODS_ID" }}
+      ]
+    }
+  }
+}
+
+
+### 10. Tìm chính xác theo code hoặc normalized name
+# QueryNormalizer tạo normalizedCode/normalizedName trước khi index.
+
+GET material-goods-write-v1/_search
+{
+  "size": 20,
+  "_source": {
+    "excludes": ["embedding"]
+  },
+  "query": {
+    "bool": {
+      "filter": [
+        { "term": { "sourceId": "eb99-gr1" }},
+        { "term": { "companyId": "THAY_COMPANY_ID" }},
+        { "term": { "isActive": true }}
+      ],
+      "should": [
+        { "term": { "normalizedCode": "but bi" }},
+        { "term": { "normalizedName": "but bi" }}
+      ],
+      "minimum_should_match": 1
+    }
+  }
+}
+
+
+### 11. BM25/fuzzy giống lexical branch của Matching Engine
+# Thay cả "bút bi" và "but bi" theo nội dung cần tìm.
+
+GET material-goods-write-v1/_search
+{
+  "size": 50,
+  "_source": {
+    "excludes": ["embedding"]
+  },
+  "query": {
+    "bool": {
+      "filter": [
+        { "term": { "sourceId": "eb99-gr1" }},
+        { "term": { "companyId": "THAY_COMPANY_ID" }},
+        { "term": { "isActive": true }}
+      ],
+      "should": [
+        { "term": { "normalizedCode": { "value": "but bi", "boost": 100 }}},
+        { "term": { "normalizedName": { "value": "but bi", "boost": 80 }}},
+        {
+          "multi_match": {
+            "query": "bút bi",
+            "fields": [
+              "materialGoodsCode^8",
+              "materialGoodsName^4",
+              "searchText^2"
+            ],
+            "type": "best_fields",
+            "fuzziness": "AUTO",
+            "prefix_length": 1
+          }
+        }
+      ],
+      "minimum_should_match": 1
+    }
+  }
+}
+
+
+### 12. Xem tombstone/inactive
+
+GET material-goods-write-v1/_search
+{
+  "size": 50,
+  "sort": [
+    { "indexedAt": "desc" }
+  ],
+  "_source": {
+    "excludes": ["embedding"]
+  },
+  "query": {
+    "bool": {
+      "should": [
+        { "term": { "tombstone": true }},
+        { "term": { "isActive": false }}
+      ],
+      "minimum_should_match": 1
+    }
+  }
+}
+
+
+### 13. Tìm document active nhưng thiếu embedding
+# Kết quả phải bằng 0 khi indexer và model hoạt động bình thường.
+
+GET material-goods-write-v1/_search
+{
+  "size": 50,
+  "_source": {
+    "excludes": ["embedding"]
+  },
+  "query": {
+    "bool": {
+      "filter": [
+        { "term": { "isActive": true }}
+      ],
+      "must_not": [
+        { "exists": { "field": "embedding" }}
+      ]
+    }
+  }
+}
+
+
+### 14. Xem Kafka/source position đã được index
+
+GET material-goods-write-v1/_search
+{
+  "size": 50,
+  "sort": [
+    { "indexedAt": "desc" }
+  ],
+  "_source": [
+    "documentId",
+    "sourceId",
+    "database",
+    "companyId",
+    "materialGoodsCode",
+    "materialGoodsName",
+    "indexTopic",
+    "indexPartition",
+    "indexOffset",
+    "sourcePosition",
+    "indexedAt"
+  ],
+  "query": {
+    "match_all": {}
+  }
+}
+
+
+### 15. Stats và shard
+
+GET material-goods-write-v1/_stats/docs,store,indexing,search
+
+GET _cat/shards/material-goods-*?v&s=index,shard
+
+
+### 16. Mẫu kNN semantic search
+# Không chạy nguyên trạng. query_vector bắt buộc có đúng 384 số thực do
+# LocalOnnxEmbeddingProvider sinh từ chuỗi có prefix "query:".
+# Thay mảng ví dụ dưới đây bằng đủ 384 phần tử.
+
+POST material-goods-read-v1/_search
+{
+  "size": 50,
+  "_source": {
+    "excludes": ["embedding"]
+  },
+  "knn": {
+    "field": "embedding",
+    "query_vector": [
+      0.01,
+      0.02
+    ],
+    "k": 50,
+    "num_candidates": 200,
+    "filter": {
+      "bool": {
+        "filter": [
+          { "term": { "sourceId": "eb99-gr1" }},
+          { "term": { "companyId": "THAY_COMPANY_ID" }},
+          { "term": { "isActive": true }}
+        ]
+      }
+    }
+  }
+}
+
+
+### 17. Xóa index local (NGUY HIỂM, cố ý comment)
+# Chỉ bỏ dấu # khi chắc chắn muốn bootstrap và reindex lại.
+# DELETE material-goods-v1-*
+

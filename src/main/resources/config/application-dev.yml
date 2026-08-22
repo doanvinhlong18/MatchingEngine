@@ -101,8 +101,46 @@ spring:
     enabled: false
 
 server:
-  port: 8083
+  port: ${SERVER_PORT:8084}
 
 grpc:
   server:
     port: 9095
+
+material-matching:
+  search:
+    enabled: ${MATERIAL_SEARCH_ENABLED:false}
+    mode: ${MATERIAL_SEARCH_MODE:LEGACY}
+    endpoint: ${MATERIAL_SEARCH_ENDPOINT:http://localhost:9200}
+    physical-index: ${MATERIAL_SEARCH_PHYSICAL_INDEX:material-goods-v1-000001}
+    read-alias: material-goods-read-v1
+    write-alias: material-goods-write-v1
+    embedding:
+      enabled: ${MATERIAL_SEARCH_EMBEDDING_ENABLED:false}
+      model-directory: ${MATERIAL_SEARCH_MODEL_DIR:models/multilingual-e5-small/919cfbe11fbf4f1b9bb321007c46c14feaf84227}
+      dimensions: 384
+      max-tokens: 128
+      batch-size: 32
+      concurrency: ${MATERIAL_SEARCH_EMBEDDING_CONCURRENCY:2}
+    indexer:
+      enabled: ${MATERIAL_SEARCH_INDEXER_ENABLED:false}
+      bootstrap-servers: ${MATERIAL_SEARCH_KAFKA_BOOTSTRAP:localhost:9092}
+      concurrency: ${MATERIAL_SEARCH_INDEXER_CONCURRENCY:6}
+      retry-concurrency: ${MATERIAL_SEARCH_RETRY_CONCURRENCY:3}
+    reindex:
+      enabled: ${MATERIAL_SEARCH_REINDEX_ENABLED:false}
+      execute: ${MATERIAL_SEARCH_REINDEX_EXECUTE:false}
+      page-size: 500
+  cdc:
+    normalizer:
+      sources:
+        eb99-gr1:
+          database: EB99_GR1
+          routing-key: '133_1'
+          routing-keys: ['133_1', '200_1']
+          topic-prefix: cdc.eb99-gr1
+        eb99-gr2:
+          database: EB99_GR2
+          routing-key: '133_2'
+          routing-keys: ['133_2', '200_2']
+          topic-prefix: cdc.eb99-gr2

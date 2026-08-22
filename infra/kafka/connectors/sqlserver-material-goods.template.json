@@ -1,5 +1,5 @@
 {
-  "name": "material-goods-sqlserver-local",
+  "name": "set-by-register-script",
   "config": {
     "connector.class": "io.debezium.connector.sqlserver.SqlServerConnector",
     "tasks.max": "1",
@@ -8,18 +8,18 @@
     "database.user": "set-by-register-script",
     "database.password": "set-by-register-script",
     "database.names": "set-by-register-script",
-    "topic.prefix": "cdc.local",
-    "table.include.list": "dbo.MaterialGoods,dbo.MaterialGoodsConvertUnit,dbo.Unit",
+    "topic.prefix": "set-by-register-script",
+    "table.include.list": "dbo.MaterialGoods,dbo.MaterialGoodsConvertUnit,dbo.Unit,dbo.MaterialAlias",
     "schema.history.internal.kafka.bootstrap.servers": "kafka:29092",
-    "schema.history.internal.kafka.topic": "schemahistory.material-goods-local",
+    "schema.history.internal.kafka.topic": "set-by-register-script",
     "schema.history.internal.store.only.captured.tables.ddl": "true",
-    "snapshot.mode": "initial",
+    "snapshot.mode": "no_data",
     "include.schema.changes": "false",
-    "tombstones.on.delete": "true",
+    "tombstones.on.delete": "false",
+    "provide.transaction.metadata": "true",
     "heartbeat.interval.ms": "10000",
     "driver.encrypt": "true",
     "driver.trustServerCertificate": "true",
     "custom.metric.tags": "pipeline=material-goods,environment=local"
   }
 }
-

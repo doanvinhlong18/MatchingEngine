@@ -1,90 +1,156 @@
 # Kafka local — Material Goods Matching
 
-Hạ tầng này dành riêng cho local development của `MaterialGoodsMatchingEngine`. Không dùng bootstrap server, credential hoặc topic production.
+Hạ tầng local của `MaterialGoodsMatchingEngine`; không dùng bootstrap server, credential hoặc topic production.
 
-## Phiên bản đã pin
+## Thành phần
 
-- Apache Kafka broker: `4.0.2`, KRaft mode.
-- Kafka Connect runtime: custom image dựa trên `apache/kafka:4.0.2`.
-- Debezium SQL Server plugin: `3.2.6.Final`, archive được kiểm tra SHA-512.
-- Kafbat Kafka UI: `v1.5.0`, chạy tại `http://localhost:8081`.
-- Debezium SQL Server connector class: `io.debezium.connector.sqlserver.SqlServerConnector`.
+- Kafka broker/Connect runtime `4.0.2`, KRaft combined node, persistent volume.
+- Debezium SQL Server plugin `3.2.6.Final` đã pin checksum.
+- Kafka Connect REST: `http://localhost:8083`.
+- Kafka UI `v1.5.0`: `http://localhost:8081`.
+- Hai source SQL Server được khai báo tại `connectors/sources.json`:
 
-Debezium không publish patch-level Connect image `3.2.6.Final`. Vì vậy local image được build từ `apache/kafka:4.0.2` và cài đúng plugin archive `3.2.6.Final` từ Maven Central. Release này được build/test với Kafka Connect và broker 4.0.0; broker và Connect runtime local dùng bản vá 4.0.2 nhưng không đổi minor line.
+  | Source | Database | Connector | Prefix |
+  |---|---|---|---|
+  | `eb99-gr1` | `EB99_GR1` | `material-goods-eb99-gr1-local` | `cdc.eb99-gr1` |
+  | `eb99-gr2` | `EB99_GR2` | `material-goods-eb99-gr2-local` | `cdc.eb99-gr2` |
 
-## Khởi động và smoke test
+Mỗi connector capture raw envelope của `MaterialGoods`, `MaterialGoodsConvertUnit`, `Unit` và `MaterialAlias`. Cấu hình dùng `snapshot.mode=no_data`, có transaction metadata và không phát tombstone sau delete.
 
-Yêu cầu Docker Desktop/Engine đang chạy.
+## Khởi động và kiểm tra Kafka
+
+Docker Desktop/Engine phải đang chạy.
 
 ```powershell
 cd D:\Work\MaterialGoodsMatchingEngine\infra\kafka
 .\scripts\start.ps1
+.\scripts\bootstrap-topics.ps1
 .\scripts\test-infrastructure.ps1
 ```
 
-`start.ps1` dùng `.env` nếu có, nếu không dùng trực tiếp `.env.example`. Topic init chạy idempotently mỗi lần stack khởi động.
+Topic bootstrap idempotent. Broker tắt auto topic creation. Nếu volume cũ từng chạy Phase 2.2a, các topic `cdc.local.*` cũ có thể vẫn còn nhưng không còn được bootstrap hay dùng bởi connector mới.
 
-Các endpoint local:
+Schema-history topics bắt buộc dùng một partition và `cleanup.policy=delete`; không đổi sang compaction vì Debezium có thể ghi schema-history record với null key.
 
-- Kafka broker: `localhost:9092`.
-- Kafka Connect REST: `http://localhost:8083`.
-- Kafka UI: `http://localhost:8081`.
+## Credential non-production
 
-Kiểm tra nhanh:
+Không commit credential vào `.env`, JSON hoặc PowerShell. Khai báo trong process environment hoặc secret store:
 
 ```powershell
-docker compose --env-file .env.example config
-docker compose --env-file .env.example ps
-Invoke-RestMethod http://localhost:8083/connector-plugins
-Invoke-RestMethod http://localhost:8081/actuator/health
-Start-Process http://localhost:8081
+# Thay GR1 bằng GR2 cho source còn lại.
+$env:MATERIAL_CDC_GR1_DB_HOST = 'host.docker.internal'
+$env:MATERIAL_CDC_GR1_DB_PORT = '1433'
+$env:MATERIAL_CDC_GR1_SQLCMD_HOST = 'localhost' # optional; mặc định dùng DB_HOST
+$env:MATERIAL_CDC_GR1_SQLCMD_PORT = '1433'      # optional; mặc định dùng DB_PORT
+$env:MATERIAL_CDC_GR1_DB_USER = 'dedicated_cdc_reader'
+$env:MATERIAL_CDC_GR1_DB_PASSWORD = '...'
+$env:MATERIAL_CDC_GR1_DB_LOGIN = 'dedicated_cdc_login' # bỏ qua nếu trùng DB_USER
+
+# Chỉ dùng để enable CDC/grant/preflight; không đưa vào connector.
+$env:MATERIAL_CDC_GR1_ADMIN_USER = 'cdc_setup_admin'
+$env:MATERIAL_CDC_GR1_ADMIN_PASSWORD = '...'
+
+# Chỉ dùng trên synthetic tenant để chạy probe c/u/d.
+$env:MATERIAL_CDC_GR1_PROBE_USER = 'cdc_probe_writer'
+$env:MATERIAL_CDC_GR1_PROBE_PASSWORD = '...'
+
+$env:CDC_TEST_COMPANY_ID = 'UUID-CUA-TENANT-TEST-RIENG'
 ```
 
-Chạy lại topic bootstrap độc lập:
+SQL login cho CDC phải được DBA tạo trước. Repository không có script tạo login/password. Script chỉ tạo database user từ login có sẵn và cấp `VIEW SERVER STATE` để Debezium kiểm tra SQL Server Agent, cùng `CONNECT`, `VIEW DATABASE STATE`, `SELECT` trên schema `cdc` và bốn bảng nguồn.
+
+## Enable và preflight CDC
+
+Chạy cho cả hai source, hoặc thêm `-SourceId eb99-gr1` để giới hạn một source:
 
 ```powershell
-.\scripts\bootstrap-topics.ps1
+.\scripts\configure-source-cdc.ps1
+.\scripts\test-source-cdc.ps1
 ```
 
-## Kết quả xác minh
+`configure-source-cdc.ps1` cần credential admin vì có thay đổi database. `test-source-cdc.ps1` chỉ dùng dedicated reader (`DB_USER/DB_PASSWORD`) và không yêu cầu admin.
 
-Runtime smoke test, restart persistence và version evidence được lưu tại [VERIFICATION.md](VERIFICATION.md).
+Preflight kiểm tra:
 
-## Enable SQL Server CDC
+- SQL Server Agent đang `Running`.
+- Database-level CDC đã bật.
+- Đủ bốn bảng và mỗi bảng có primary key.
+- Table-level CDC đã bật với `supports_net_changes=0`.
+- Dedicated reader có đủ quyền.
 
-Thao tác này thay đổi database test và cần quyền phù hợp. Không chạy trên production từ bộ script local này.
+Nếu `MaterialAlias` chưa migrate, script dừng trước khi enable bất kỳ table nào. Áp migration idempotent
+`dbchangelog/table/MaterialAlias/MaterialAlias.sql` từ repository BE trước, trên từng database nguồn,
+rồi mới chạy lại `configure-source-cdc.ps1`. Kafka infra không tự tạo bảng nghiệp vụ. Không có script
+disable/xóa CDC.
 
-```powershell
-sqlcmd -S YOUR_SQL_SERVER -U YOUR_USER -P YOUR_PASSWORD `
-  -i .\sql\enable-material-goods-cdc.sql `
-  -v DatabaseName="YOUR_DATABASE"
-```
-
-SQL Server Agent/capture job phải hoạt động. Script chỉ enable CDC nếu chưa enable và không cung cấp thao tác disable/xóa change table.
-
-## Đăng ký Debezium SQL Server connector
-
-Không ghi password vào `.env` hoặc JSON trong repository. Đặt credential ở process environment rồi chạy registration script:
+## Đăng ký connector
 
 ```powershell
-$env:MATERIAL_CDC_DB_HOST = 'host.docker.internal'
-$env:MATERIAL_CDC_DB_PORT = '1433'
-$env:MATERIAL_CDC_DB_NAME = 'YOUR_DATABASE'
-$env:MATERIAL_CDC_DB_USER = 'YOUR_CDC_USER'
-$env:MATERIAL_CDC_DB_PASSWORD = 'YOUR_CDC_PASSWORD'
-
 .\scripts\register-sqlserver-connector.ps1
+.\scripts\test-connector-status.ps1
 ```
 
-Có thể override `MATERIAL_CDC_CONNECTOR_NAME`, `MATERIAL_CDC_TOPIC_PREFIX` và `MATERIAL_CDC_SCHEMA_HISTORY_TOPIC`. Local mặc định dùng `cdc.local` và `schemahistory.material-goods-local`.
+Registration dùng idempotent `PUT`, kiểm tra plugin và chờ connector cùng toàn bộ task đạt `RUNNING`. Có thể dùng `-SourceId eb99-gr1` để rollout GR1 trước rồi mới GR2.
 
-Kiểm tra connector:
+Raw topics có database segment đúng format Debezium:
+
+```text
+cdc.eb99-gr1.EB99_GR1.dbo.MaterialGoods
+cdc.eb99-gr1.EB99_GR1.dbo.MaterialGoodsConvertUnit
+cdc.eb99-gr1.EB99_GR1.dbo.Unit
+cdc.eb99-gr1.EB99_GR1.dbo.MaterialAlias
+cdc.eb99-gr2.EB99_GR2.dbo.MaterialGoods
+cdc.eb99-gr2.EB99_GR2.dbo.MaterialGoodsConvertUnit
+cdc.eb99-gr2.EB99_GR2.dbo.Unit
+cdc.eb99-gr2.EB99_GR2.dbo.MaterialAlias
+```
+
+Do broker tắt auto-create, bootstrap còn tạo `cdc.<source>.transaction` và `__debezium-heartbeat.cdc.<source>` cho transaction boundary và heartbeat của Debezium.
+
+## Probe create/update/delete
+
+Probe chỉ ghi UUID do lần chạy sinh ra, prefix `CDC_PROBE_` và synthetic company đã cung cấp. Mọi row được xóa bằng đúng ID; nếu lỗi giữa chừng, script thử exact-ID cleanup.
 
 ```powershell
-Invoke-RestMethod http://localhost:8083/connectors/material-goods-sqlserver-local/status
+.\scripts\run-cdc-probe.ps1 -SourceId eb99-gr1 -VerifyEvents
+.\scripts\run-cdc-probe.ps1 -SourceId eb99-gr2 -VerifyEvents
 ```
 
-Debezium phát raw envelope, không unwrap `after`, để normalizer sau này còn operation, transaction và source LSN.
+`-VerifyEvents` yêu cầu mỗi bảng có đủ `c/u/d`, đúng `before/after`, `change_lsn`, `commit_lsn` và transaction ID. Có thể xem raw metadata thủ công:
+
+```powershell
+.\scripts\consume-cdc-events.ps1 -SourceId eb99-gr1 -Table MaterialGoods -FromBeginning
+```
+
+## Chạy `material-change-normalizer-v1`
+
+Normalizer mặc định tắt và dùng trực tiếp `kafka-clients:4.0.2`. Kafka Connect dùng cổng `8083`; Matching Engine dùng mặc định HTTP `8084` và giữ nguyên gRPC `9095`, nên không cần override port khi chạy profile dev:
+
+```powershell
+cd D:\Work\MaterialGoodsMatchingEngine
+$env:SPRING_PROFILES_ACTIVE = 'dev'
+$env:MATERIAL_CDC_NORMALIZER_ENABLED = 'true'
+mvn spring-boot:run
+```
+
+Consumer group raw là `material-change-normalizer-v1`; group retry là `material-change-normalizer-retry-v1`. Chạy staged probe ở terminal khác để row tồn tại đủ lâu cho ConvertUnit lookup và Unit fan-out, sau đó script vẫn exact-ID cleanup:
+
+```powershell
+.\infra\kafka\scripts\run-cdc-probe.ps1 `
+  -SourceId eb99-gr1,eb99-gr2 `
+  -HoldSeconds 30 `
+  -VerifyEvents `
+  -VerifyNormalizerEvents
+```
+
+`material-change-normalizer-dlq-v1` có `retention.ms=-1`. Replay luôn dry-run nếu không có `-Execute`; có thể lọc theo source/topic/partition/offset:
+
+```powershell
+.\infra\kafka\scripts\replay-normalizer-dlq.ps1 -SourceId eb99-gr1 -MaxMessages 100
+.\infra\kafka\scripts\replay-normalizer-dlq.ps1 -Topic cdc.eb99-gr1.EB99_GR1.dbo.MaterialGoods -Partition 0 -Offset 42 -Execute
+```
+
+Commit rule là `dirty ACK` hoặc `retry ACK` hoặc `poison DLQ ACK` rồi mới commit source offset. Transient error không vào DLQ; sau ba retry nhanh sẽ đi `1m → 10m → 1h`, và tầng 1h tiếp tục quay vòng. Unknown/programming exception tạo diagnostic copy, pause partition và không commit. Không log toàn bộ raw payload.
 
 ## Dừng và xử lý sự cố
 
@@ -92,29 +158,6 @@ Debezium phát raw envelope, không unwrap `after`, để normalizer sau này c�
 .\scripts\stop.ps1
 ```
 
-Lệnh trên giữ lại named volume `kafka-data`. Không dùng `docker compose down -v` trừ khi chủ động muốn xóa toàn bộ local Kafka data.
+Lệnh trên giữ named volume. Không chạy `docker compose down -v` trừ khi chủ động muốn xóa toàn bộ Kafka local data.
 
-Logs và trạng thái:
-
-```powershell
-docker compose --env-file .env.example logs kafka connect kafka-ui
-docker compose --env-file .env.example ps
-```
-
-Nếu Connect không start, kiểm tra `topic-init` đã hoàn thành và cả ba internal topics tồn tại. Nếu connector SQL Server lỗi, kiểm tra CDC, SQL Server Agent, network từ container tới database và quyền đọc CDC change tables.
-
-## Giới hạn Phase 2.2a
-
-- Chỉ local, plaintext trong Docker network cô lập.
-- Kafka UI local không bật authentication; không expose ra network dùng chung.
-- Chưa phải cấu hình dev/UAT/production.
-- Chưa có SASL/SSL, ACL, quota, JMX exporter hoặc dashboard production.
-- Chưa có normalizer/indexer consumer.
-- Chưa được phép đánh dấu toàn bộ Phase 2.2 hoàn thành.
-
-Tài liệu tham khảo:
-
-- https://kafka.apache.org/40/getting-started/docker/
-- https://debezium.io/releases/3.2/release-notes
-- https://debezium.io/documentation/reference/3.2/connectors/sqlserver.html
-- https://github.com/kafbat/kafka-ui/releases/tag/v1.5.0
+`no_data` chỉ capture thay đổi sau khi connector bắt đầu; dữ liệu catalog đang tồn tại sẽ được xử lý bằng full reindex ở Phase 2.7. Phase 2.4 đã có normalizer nhưng chưa có indexer. `MaterialAlias` đi vào `material-alias-dirty-v1`, không làm dirty toàn bộ catalog. `MaterialGoodsMappingHistory` thuộc feedback pipeline Phase 4.

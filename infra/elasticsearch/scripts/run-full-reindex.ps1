@@ -1,0 +1,36 @@
+[CmdletBinding(SupportsShouldProcess)]
+param(
+    [string]$PhysicalIndex = 'material-goods-v1-000001',
+    [string]$ModelDirectory,
+    [switch]$Execute
+)
+$ErrorActionPreference = 'Stop'
+$repositoryRoot = Resolve-Path (Join-Path $PSScriptRoot '..\..\..')
+if (-not $ModelDirectory) {
+    $ModelDirectory = Join-Path $repositoryRoot 'models\multilingual-e5-small\919cfbe11fbf4f1b9bb321007c46c14feaf84227'
+}
+$arguments = @(
+    '--spring.profiles.active=dev',
+    '--spring.devtools.restart.enabled=false',
+    '--server.port=0',
+    '--grpc.server.port=0',
+    '--material-matching.search.enabled=true',
+    '--material-matching.search.mode=LEGACY',
+    '--material-matching.search.embedding.enabled=true',
+    "--material-matching.search.embedding.model-directory=$ModelDirectory",
+    '--material-matching.search.indexer.enabled=true',
+    '--material-matching.search.indexer.workers-enabled=true',
+    '--material-matching.search.reindex.enabled=true',
+    "--material-matching.search.reindex.execute=$($Execute.IsPresent.ToString().ToLowerInvariant())",
+    '--material-matching.search.reindex.exit-after-run=true',
+    "--material-matching.search.physical-index=$PhysicalIndex"
+)
+$mode = if ($Execute) { 'EXECUTE and switch read alias after L1' } else { 'DRY RUN' }
+if ($PSCmdlet.ShouldProcess($PhysicalIndex, $mode)) {
+    Push-Location $repositoryRoot
+    try {
+        & mvn -q '-Dspring-boot.run.jvmArguments=-Dspring.devtools.restart.enabled=false' `
+            "-Dspring-boot.run.arguments=$($arguments -join ' ')" spring-boot:run
+        if ($LASTEXITCODE -ne 0) { throw "Full reindex failed with exit code $LASTEXITCODE." }
+    } finally { Pop-Location }
+}

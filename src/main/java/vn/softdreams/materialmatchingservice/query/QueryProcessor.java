@@ -36,6 +36,6 @@ public class QueryProcessor {
         Map<String, String> attributes = attributeExtractor.extract(working);
         String lexicalKey = working.toUpperCase(Locale.ROOT).trim();
 
-        return new QueryFeatures(rawDescription, semanticText, lexicalKey, tokens, attributes);
+        return new QueryFeatures(rawDescription, semanticText, lexicalKey, working, tokens, attributes);
     }
 }

@@ -127,3 +127,29 @@ info:
 jhipster:
   clientApp:
     name: 'materialMatchingServiceApp'
+
+material-matching:
+  cdc:
+    normalizer:
+      enabled: ${MATERIAL_CDC_NORMALIZER_ENABLED:false}
+      workers-enabled: ${MATERIAL_CDC_NORMALIZER_WORKERS_ENABLED:true}
+      bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+      group-id: material-change-normalizer-v1
+      retry-group-id: material-change-normalizer-retry-v1
+      concurrency: 6
+      retry-concurrency: 3
+      fanout-page-size: 500
+      poll-timeout: 1s
+      send-timeout: 10s
+      max-poll-interval: 15m
+      material-goods-dirty-topic: material-goods-dirty-v1
+      material-alias-dirty-topic: material-alias-dirty-v1
+      retry-one-minute-topic: material-change-normalizer-retry-1m-v1
+      retry-ten-minutes-topic: material-change-normalizer-retry-10m-v1
+      retry-one-hour-topic: material-change-normalizer-retry-1h-v1
+      dlq-topic: material-change-normalizer-dlq-v1
+      dlq-replay:
+        enabled: ${MATERIAL_CDC_DLQ_REPLAY_ENABLED:false}
+        execute: ${MATERIAL_CDC_DLQ_REPLAY_EXECUTE:false}
+        max-messages: 100
+        idle-timeout: 10s

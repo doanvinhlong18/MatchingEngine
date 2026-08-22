@@ -1,0 +1,181 @@
+package vn.softdreams.materialmatchingservice.search;
+
+import java.time.Duration;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+@ConfigurationProperties(prefix = "material-matching.search")
+public class MaterialSearchProperties {
+    public enum Mode { LEGACY, SHADOW, HYBRID }
+
+    private boolean enabled;
+    private Mode mode = Mode.LEGACY;
+    private String endpoint = "http://localhost:9200";
+    private String physicalIndex = "material-goods-v1-000001";
+    private String readAlias = "material-goods-read-v1";
+    private String writeAlias = "material-goods-write-v1";
+    private Duration connectTimeout = Duration.ofSeconds(2);
+    private Duration socketTimeout = Duration.ofSeconds(10);
+    private int lexicalCandidates = 50;
+    private int vectorCandidates = 50;
+    private int knnNumCandidates = 200;
+    private int rrfK = 60;
+    private final Embedding embedding = new Embedding();
+    private final Indexer indexer = new Indexer();
+    private final Reindex reindex = new Reindex();
+
+    public boolean isEnabled() { return enabled; }
+    public void setEnabled(boolean enabled) { this.enabled = enabled; }
+    public Mode getMode() { return mode; }
+    public void setMode(Mode mode) { this.mode = mode; }
+    public String getEndpoint() { return endpoint; }
+    public void setEndpoint(String endpoint) { this.endpoint = endpoint; }
+    public String getPhysicalIndex() { return physicalIndex; }
+    public void setPhysicalIndex(String physicalIndex) { this.physicalIndex = physicalIndex; }
+    public String getReadAlias() { return readAlias; }
+    public void setReadAlias(String readAlias) { this.readAlias = readAlias; }
+    public String getWriteAlias() { return writeAlias; }
+    public void setWriteAlias(String writeAlias) { this.writeAlias = writeAlias; }
+    public Duration getConnectTimeout() { return connectTimeout; }
+    public void setConnectTimeout(Duration connectTimeout) { this.connectTimeout = connectTimeout; }
+    public Duration getSocketTimeout() { return socketTimeout; }
+    public void setSocketTimeout(Duration socketTimeout) { this.socketTimeout = socketTimeout; }
+    public int getLexicalCandidates() { return lexicalCandidates; }
+    public void setLexicalCandidates(int lexicalCandidates) { this.lexicalCandidates = lexicalCandidates; }
+    public int getVectorCandidates() { return vectorCandidates; }
+    public void setVectorCandidates(int vectorCandidates) { this.vectorCandidates = vectorCandidates; }
+    public int getKnnNumCandidates() { return knnNumCandidates; }
+    public void setKnnNumCandidates(int knnNumCandidates) { this.knnNumCandidates = knnNumCandidates; }
+    public int getRrfK() { return rrfK; }
+    public void setRrfK(int rrfK) { this.rrfK = rrfK; }
+    public Embedding getEmbedding() { return embedding; }
+    public Indexer getIndexer() { return indexer; }
+    public Reindex getReindex() { return reindex; }
+
+    public static class Embedding {
+        private boolean enabled;
+        private String modelId = "intfloat/multilingual-e5-small@919cfbe11fbf4f1b9bb321007c46c14feaf84227";
+        private String modelDirectory = "models/multilingual-e5-small/919cfbe11fbf4f1b9bb321007c46c14feaf84227";
+        private int dimensions = 384;
+        private int maxTokens = 128;
+        private int batchSize = 32;
+        private int concurrency = 2;
+        private int intraOpThreads = Math.max(1, Runtime.getRuntime().availableProcessors() / 2);
+
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public String getModelId() { return modelId; }
+        public void setModelId(String modelId) { this.modelId = modelId; }
+        public String getModelDirectory() { return modelDirectory; }
+        public void setModelDirectory(String modelDirectory) { this.modelDirectory = modelDirectory; }
+        public int getDimensions() { return dimensions; }
+        public void setDimensions(int dimensions) { this.dimensions = dimensions; }
+        public int getMaxTokens() { return maxTokens; }
+        public void setMaxTokens(int maxTokens) { this.maxTokens = maxTokens; }
+        public int getBatchSize() { return batchSize; }
+        public void setBatchSize(int batchSize) { this.batchSize = batchSize; }
+        public int getConcurrency() { return concurrency; }
+        public void setConcurrency(int concurrency) { this.concurrency = concurrency; }
+        public int getIntraOpThreads() { return intraOpThreads; }
+        public void setIntraOpThreads(int intraOpThreads) { this.intraOpThreads = intraOpThreads; }
+    }
+
+    public static class Indexer {
+        private boolean enabled;
+        private boolean workersEnabled = true;
+        private String bootstrapServers = "localhost:9092";
+        private String groupId = "material-search-indexer-v1";
+        private String retryGroupId = "material-search-indexer-retry-v1";
+        private String dirtyTopic = "material-goods-dirty-v1";
+        private String retryOneMinuteTopic = "material-goods-index-retry-1m-v1";
+        private String retryTenMinutesTopic = "material-goods-index-retry-10m-v1";
+        private String retryOneHourTopic = "material-goods-index-retry-1h-v1";
+        private String dlqTopic = "material-goods-index-dlq-v1";
+        private int concurrency = 6;
+        private int retryConcurrency = 3;
+        private int maxPollRecords = 100;
+        private Duration pollTimeout = Duration.ofSeconds(1);
+        private Duration sendTimeout = Duration.ofSeconds(10);
+        private Duration maxPollInterval = Duration.ofMinutes(15);
+        private final DlqReplay dlqReplay = new DlqReplay();
+
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public boolean isWorkersEnabled() { return workersEnabled; }
+        public void setWorkersEnabled(boolean workersEnabled) { this.workersEnabled = workersEnabled; }
+        public String getBootstrapServers() { return bootstrapServers; }
+        public void setBootstrapServers(String bootstrapServers) { this.bootstrapServers = bootstrapServers; }
+        public String getGroupId() { return groupId; }
+        public void setGroupId(String groupId) { this.groupId = groupId; }
+        public String getRetryGroupId() { return retryGroupId; }
+        public void setRetryGroupId(String retryGroupId) { this.retryGroupId = retryGroupId; }
+        public String getDirtyTopic() { return dirtyTopic; }
+        public void setDirtyTopic(String dirtyTopic) { this.dirtyTopic = dirtyTopic; }
+        public String getRetryOneMinuteTopic() { return retryOneMinuteTopic; }
+        public void setRetryOneMinuteTopic(String value) { this.retryOneMinuteTopic = value; }
+        public String getRetryTenMinutesTopic() { return retryTenMinutesTopic; }
+        public void setRetryTenMinutesTopic(String value) { this.retryTenMinutesTopic = value; }
+        public String getRetryOneHourTopic() { return retryOneHourTopic; }
+        public void setRetryOneHourTopic(String value) { this.retryOneHourTopic = value; }
+        public String getDlqTopic() { return dlqTopic; }
+        public void setDlqTopic(String dlqTopic) { this.dlqTopic = dlqTopic; }
+        public int getConcurrency() { return concurrency; }
+        public void setConcurrency(int concurrency) { this.concurrency = concurrency; }
+        public int getRetryConcurrency() { return retryConcurrency; }
+        public void setRetryConcurrency(int retryConcurrency) { this.retryConcurrency = retryConcurrency; }
+        public int getMaxPollRecords() { return maxPollRecords; }
+        public void setMaxPollRecords(int maxPollRecords) { this.maxPollRecords = maxPollRecords; }
+        public Duration getPollTimeout() { return pollTimeout; }
+        public void setPollTimeout(Duration pollTimeout) { this.pollTimeout = pollTimeout; }
+        public Duration getSendTimeout() { return sendTimeout; }
+        public void setSendTimeout(Duration sendTimeout) { this.sendTimeout = sendTimeout; }
+        public Duration getMaxPollInterval() { return maxPollInterval; }
+        public void setMaxPollInterval(Duration maxPollInterval) { this.maxPollInterval = maxPollInterval; }
+        public DlqReplay getDlqReplay() { return dlqReplay; }
+    }
+
+    public static class DlqReplay {
+        private boolean enabled;
+        private boolean execute;
+        private String sourceId;
+        private String topic;
+        private Integer partition;
+        private Long offset;
+        private int maxMessages = 100;
+        private Duration idleTimeout = Duration.ofSeconds(10);
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public boolean isExecute() { return execute; }
+        public void setExecute(boolean execute) { this.execute = execute; }
+        public String getSourceId() { return sourceId; }
+        public void setSourceId(String sourceId) { this.sourceId = sourceId; }
+        public String getTopic() { return topic; }
+        public void setTopic(String topic) { this.topic = topic; }
+        public Integer getPartition() { return partition; }
+        public void setPartition(Integer partition) { this.partition = partition; }
+        public Long getOffset() { return offset; }
+        public void setOffset(Long offset) { this.offset = offset; }
+        public int getMaxMessages() { return maxMessages; }
+        public void setMaxMessages(int maxMessages) { this.maxMessages = maxMessages; }
+        public Duration getIdleTimeout() { return idleTimeout; }
+        public void setIdleTimeout(Duration idleTimeout) { this.idleTimeout = idleTimeout; }
+    }
+
+    public static class Reindex {
+        private boolean enabled;
+        private boolean execute;
+        private int pageSize = 500;
+        private Duration barrierTimeout = Duration.ofMinutes(30);
+        private boolean exitAfterRun = true;
+
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public boolean isExecute() { return execute; }
+        public void setExecute(boolean execute) { this.execute = execute; }
+        public int getPageSize() { return pageSize; }
+        public void setPageSize(int pageSize) { this.pageSize = pageSize; }
+        public Duration getBarrierTimeout() { return barrierTimeout; }
+        public void setBarrierTimeout(Duration barrierTimeout) { this.barrierTimeout = barrierTimeout; }
+        public boolean isExitAfterRun() { return exitAfterRun; }
+        public void setExitAfterRun(boolean exitAfterRun) { this.exitAfterRun = exitAfterRun; }
+    }
+}

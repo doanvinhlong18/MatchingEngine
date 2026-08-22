@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Assumptions;
 import org.springframework.test.util.ReflectionTestUtils;
 import vn.softdreams.materialmatchingservice.domain.Candidate;
 import vn.softdreams.materialmatchingservice.domain.MaterialAlias;
@@ -47,6 +48,11 @@ class OfflineBenchmarkEvaluationTest {
 
     @Test
     void evaluateMockCatalog() throws Exception {
+        Assumptions.assumeTrue(
+            hasProperty("benchmark.catalog") && hasProperty("benchmark.queries") &&
+            hasProperty("benchmark.aliases") && hasProperty("benchmark.output"),
+            "Offline benchmark is opt-in; provide all -Dbenchmark.* paths"
+        );
         Path catalogPath = requiredPath("benchmark.catalog");
         Path queriesPath = requiredPath("benchmark.queries");
         Path aliasesPath = requiredPath("benchmark.aliases");
@@ -239,6 +245,11 @@ class OfflineBenchmarkEvaluationTest {
             throw new IllegalArgumentException("Missing JVM property -D" + name);
         }
         return value;
+    }
+
+    private boolean hasProperty(String name) {
+        String value = System.getProperty(name);
+        return value != null && !value.trim().isEmpty();
     }
 
     private String requiredText(JsonNode node, String field) {

@@ -1,7 +1,7 @@
 # Material Goods Matching — System Diagrams
 
-> Cập nhật: 2026-08-20
-> Các sơ đồ 1–4 mô tả **hệ thống đang chạy**. Sơ đồ 5 là roadmap CDC + Kafka + semantic **chưa triển khai**. Kafka chỉ có ở production; local/dev/UAT phải dựng mới toàn bộ broker KRaft, Kafka Connect, topic và monitoring.
+> Cập nhật: 2026-08-21
+> Các sơ đồ 1–4 mô tả runtime matching. Sơ đồ 5 mô tả CDC/indexing; sơ đồ 8 là ONNX baseline đã benchmark và sơ đồ 9 là kiến trúc đích với hai TEI service.
 
 ## 1. Kiến trúc runtime hiện tại
 
@@ -21,7 +21,7 @@ flowchart LR
     SQL -.->|"MaterialAlias / MappingHistory nếu đã migrate"| MMS
 ```
 
-Không có Elasticsearch, OpenSearch, vector database, embedding service hoặc cross-encoder trong runtime hiện tại.
+Elasticsearch và local ONNX embedding đã có trong runtime sau feature flag. Đây là baseline kỹ thuật; response mặc định vẫn đi nhánh legacy và hybrid chỉ chạy shadow cho tới khi quality gate pass. Kiến trúc đích thay ONNX bằng TEI embedding và bổ sung một TEI reranker độc lập, không tự viết ML Service.
 
 Vai trò:
 
@@ -168,27 +168,30 @@ flowchart LR
 
 Phải dùng named result mapping và bind UUID trực tiếp. Không chuyển UUID sang chuỗi SQL để tự map.
 
-## 5. Roadmap CDC + Kafka + semantic — chưa triển khai
+## 5. CDC + Kafka + semantic — đang triển khai
 
 ### 5.0. Provisioning theo môi trường
 
 ```mermaid
 flowchart LR
-    subgraph NONPROD["Local / Dev / UAT — chưa có, phải dựng mới"]
+    subgraph LOCAL["Local — đã triển khai hạ tầng"]
         COMPOSE["Source-controlled infra config<br/>Docker Compose / deployment manifests"]
         KRAFT["Kafka KRaft<br/>broker + controller + persistent disk"]
         CONNECT["Kafka Connect<br/>SQL Server CDC / Debezium plugin"]
         TOPICS["Connect internal + raw + dirty<br/>retry + DLQ topics"]
-        SECURITY["Listener + SASL/SSL + ACL<br/>environment secrets"]
-        OBS["Broker / Connect / consumer<br/>metrics + alerts"]
+        UI["Kafka UI<br/>localhost:8081"]
 
         COMPOSE --> KRAFT
         COMPOSE --> CONNECT
         KRAFT --> TOPICS
-        KRAFT --> SECURITY
         CONNECT --> TOPICS
-        KRAFT --> OBS
-        CONNECT --> OBS
+        KRAFT --> UI
+        CONNECT --> UI
+    end
+
+    subgraph NONPROD["Dev / UAT — chưa provision"]
+        SECURITY["KRaft topology + persistent disk<br/>SASL/SSL + ACL + secrets"]
+        OBS["Broker / Connect / consumer<br/>metrics + alerts"]
     end
 
     subgraph PROD["Production — cluster đã có"]
@@ -216,12 +219,20 @@ flowchart LR
     SQL2 --> C2["CDC Connector<br/>LSN"]
     OTHER --> C3["Source Connector<br/>WAL / binlog / equivalent"]
 
-    C1 --> RAW["Kafka raw CDC topics<br/>cluster riêng theo environment"]
+    C1 --> RAW["Kafka raw catalog CDC topics<br/>MaterialGoods / ConvertUnit / Unit"]
     C2 --> RAW
     C3 --> RAW
+    C1 --> ARAW["Raw MaterialAlias topics"]
+    C2 --> ARAW
 
-    RAW --> NORM["Consumer group<br/>material-change-normalizer-v1"]
+    RAW --> NORM["Consumer group<br/>material-change-normalizer-v1<br/>6 raw workers"]
+    ARAW --> NORM
     NORM --> DIRTY["Compacted topic<br/>material-goods-dirty-v1"]
+    NORM --> ADIRTY["Compacted topic<br/>material-alias-dirty-v1"]
+    NORM -. transient .-> NRETRY["Retry topics<br/>1m → 10m → 1h → 1h"]
+    NRETRY -. reload raw identity .-> NORM
+    NORM -. poison .-> NDLQ["Normalizer DLQ<br/>retention = infinite"]
+    NORM -. unknown .-> PAUSE["Diagnostic copy + pause partition<br/>no offset commit"]
     DIRTY --> INDEXER["Consumer group<br/>material-search-indexer-v1"]
 
     INDEXER -->|"reload aggregate mới nhất"| SQL1
@@ -244,6 +255,7 @@ flowchart TD
     MG["CDC: MaterialGoods change"] --> MID["MaterialGoodsID"]
     MGU["CDC: MaterialGoodsConvertUnit change"] --> MID
     UNIT["CDC: Unit change"] --> FAN["Resolve affected MaterialGoods IDs<br/>fan-out theo batch"]
+    ALIAS["CDC: MaterialAlias change"] --> AKEY["Alias dirty key<br/>sourceId|GLOBAL/companyId|alias"]
     FAN --> MID
 
     MID --> KEY["Dirty key<br/>sourceId|companyId|materialGoodsId"]
@@ -252,6 +264,7 @@ flowchart TD
     LOAD --> ACTIVE{"Còn active?"}
     ACTIVE -->|Có| UPSERT["Embedding + upsert document"]
     ACTIVE -->|Không| DELETE["Delete document"]
+    AKEY --> ACACHE["Refresh/invalidate alias scope<br/>không rebuild toàn catalog"]
 ```
 
 Không cần ghép các row event thành một distributed transaction. Consumer chỉ cần cuối cùng build index từ trạng thái aggregate mới nhất.
@@ -305,17 +318,17 @@ Không có một global watermark đáng tin cậy giữa các cluster độc l�
 ```mermaid
 flowchart LR
     Q["Description"] --> LEX["Lexical retrieval<br/>Exact + Jaccard/BM25 + Fuzzy"]
-    Q --> EMBQ["Query Embedding"]
+    Q --> EMBQ["TEI Query Embedding<br/>(target)"]
     EMBQ --> SEM["Vector kNN Retrieval"]
     IDX2[("Search / Vector Index")] --> SEM
     LEX --> HCU["Hybrid Candidate Union"]
     SEM --> HCU
     HCU --> ATTR["Attribute Validation"]
-    ATTR --> RR["Optional Cross-Encoder Rerank"]
+    ATTR --> RR["TEI Cross-Encoder Rerank<br/>(Phase 3)"]
     RR --> HTK["Top-1 + Top-K"]
 ```
 
-Các node trong mục 5 chưa phải dependency runtime hiện tại. Search/vector engine và embedding model vẫn cần benchmark trước khi chốt production. Kafka cluster có sẵn chỉ ở production; local/dev/UAT Kafka, Kafka Connect và CDC connector đều là deliverable phải dựng mới trong Phase 2.
+Kafka/Connect/UI local, live GR1/GR2 connector và normalizer trong mục 5 đã chạy; chúng chưa tham gia request-path matching hiện tại. Elasticsearch/ONNX baseline đã benchmark nhưng quality gate còn fail. TEI embedding migration, TEI reranker, dev/UAT security, monitoring và staged full reindex vẫn chưa hoàn thành.
 
 ## 6. Contract xuyên các tầng
 
@@ -356,3 +369,101 @@ flowchart LR
 ```
 
 Chuỗi này xác nhận implementation và contract. Đánh giá semantic quality cần một tập query có nhãn và các metric Precision@1/Recall@5 riêng.
+
+## 8. Runtime Hybrid MVP local — ONNX baseline
+
+```mermaid
+flowchart LR
+    DB1[(EB99_GR1)] --> DZ1[Debezium connector GR1]
+    DB2[(EB99_GR2)] --> DZ2[Debezium connector GR2]
+    DZ1 --> RAW[8 raw CDC topics]
+    DZ2 --> RAW
+    RAW --> N[material-change-normalizer-v1]
+    N --> DIRTY[material-goods-dirty-v1]
+    DIRTY --> I[material-search-indexer-v1]
+    I -->|route sourceId| DB1
+    I -->|route sourceId| DB2
+    I --> E1[Local ONNX passage embedding]
+    I -->|external version offset + 2| ES[(Elasticsearch write alias)]
+
+    Q[Descriptions] --> QP[QueryProcessor + DB aliases]
+    QP --> BM[BM25 Top-50]
+    QP --> E2[Local ONNX query embedding]
+    E2 --> KN[kNN Top-50 / candidates 200]
+    ES --> BM
+    ES --> KN
+    BM --> RRF[RRF k=60 + exact override]
+    KN --> RRF
+    RRF --> MODE{mode}
+    MODE -->|shadow| LEG[Return legacy]
+    MODE -->|hybrid + READY + gate| TOP[Top-1 + four candidates]
+    MODE -->|ES/model failure| LEG
+```
+
+```mermaid
+sequenceDiagram
+    participant C as Reindex CLI
+    participant K as Kafka
+    participant I as Indexer
+    participant DB as Source DBs
+    participant ES as New index generation
+
+    C->>ES: Create generation + switch write alias
+    C->>K: Capture vector L0
+    par Snapshot
+        C->>DB: Keyset scan 500
+        C->>ES: Upsert external version 1
+    and Live CDC
+        K->>I: Dirty events
+        I->>ES: Upsert/tombstone external version offset+2
+    end
+    C->>K: Capture vector L1
+    C->>K: Wait committed offsets per partition >= L1
+    C->>ES: Validate count/dimension and atomic switch read alias
+```
+
+Ở checkpoint hiện tại pipeline kỹ thuật và benchmark đã chạy, nhưng read alias của catalog thật chưa switch và quality gate còn fail. Runtime response phải giữ `legacy` hoặc `shadow`.
+
+## 9. Kiến trúc đích — hai TEI service
+
+```mermaid
+flowchart LR
+    DIRTY[material-goods-dirty-v1] --> IDX[material-search-indexer-v1]
+    IDX -->|batch passage: max 32| TEIE["TEI Embedding :8084<br/>multilingual-e5-small<br/>pinned revision"]
+    TEIE -->|384d normalized vector| ES[(Elasticsearch)]
+
+    Q[Descriptions] --> QP[QueryProcessor + aliases]
+    QP -->|batch query:| TEIE
+    QP --> BM[BM25 Top-50]
+    TEIE --> KN[kNN Top-50]
+    ES --> BM
+    ES --> KN
+    BM --> RRF[RRF k=60]
+    KN --> RRF
+    RRF --> ATTR[Attribute validation]
+    ATTR -->|Top-N pairs| TEIR["TEI Reranker :8085<br/>gte-multilingual-reranker-base<br/>pinned revision"]
+    TEIR --> EXACT[Exact code/name override]
+    EXACT --> TOP[Top-1 + Top-5]
+
+    TEIE -.->|query failure| LF[Lexical-only / legacy fallback]
+    TEIR -.->|timeout / 429 / 5xx| EXACT
+```
+
+Hai model không chạy chung một process:
+
+```mermaid
+flowchart TB
+    HF1["Hugging Face<br/>embedding model + commit SHA"] --> E["tei-embedding<br/>independent CPU/GPU/replicas"]
+    HF2["Hugging Face<br/>reranker model + commit SHA"] --> R["tei-reranker<br/>independent CPU/GPU/replicas"]
+    MMS[Material Matching Service] --> E
+    MMS --> R
+    INDEXER[Indexer] --> E
+```
+
+Quy tắc chuyển đổi:
+
+- Phase 2.9 thêm `TeiEmbeddingProvider` sau interface `EmbeddingProvider` hiện có.
+- Indexer chỉ commit Kafka offset sau Elasticsearch ACK hoặc retry/DLQ ACK; lỗi TEI transient không được làm mất dirty event.
+- Đổi embedding model/revision bắt buộc tạo index generation mới và full reindex trước khi switch alias.
+- Đổi reranker không cần reindex nhưng phải chạy lại evaluation và rollout bằng feature flag.
+- ONNX chỉ được gỡ sau khi TEI pass golden-vector parity, accuracy, latency, fallback và staged full-reindex.
