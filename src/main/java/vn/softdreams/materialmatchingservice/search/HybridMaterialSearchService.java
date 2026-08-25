@@ -24,17 +24,22 @@ public class HybridMaterialSearchService {
     private final CdcSourceRegistry sourceRegistry;
     private final ElasticsearchMaterialStore store;
     private final ObjectProvider<EmbeddingProvider> embeddingProvider;
+    private final ObjectProvider<RerankerClient> rerankerClient;
     private final CandidateUnionService candidateUnion;
+    private final MaterialAttributeValidator attributeValidator;
     private final MeterRegistry meterRegistry;
 
     public HybridMaterialSearchService(MaterialSearchProperties properties, CdcSourceRegistry sourceRegistry,
         ElasticsearchMaterialStore store, ObjectProvider<EmbeddingProvider> embeddingProvider,
-        CandidateUnionService candidateUnion, MeterRegistry meterRegistry) {
+        ObjectProvider<RerankerClient> rerankerClient, CandidateUnionService candidateUnion,
+        MaterialAttributeValidator attributeValidator, MeterRegistry meterRegistry) {
         this.properties = properties;
         this.sourceRegistry = sourceRegistry;
         this.store = store;
         this.embeddingProvider = embeddingProvider;
+        this.rerankerClient = rerankerClient;
         this.candidateUnion = candidateUnion;
+        this.attributeValidator = attributeValidator;
         this.meterRegistry = meterRegistry;
     }
 
@@ -51,8 +56,18 @@ public class HybridMaterialSearchService {
             queries.add(new MaterialSearchQuery(query.getLexicalKey(), query.getRetrievalText(), vectors == null ? null : vectors.get(i)));
         }
         List<HybridSearchBranches> branches = store.search(source.getSourceId(), companyId.toString(), queries);
-        List<List<HybridMaterialCandidate>> results = new ArrayList<>(features.size());
-        for (int i = 0; i < features.size(); i++) { results.add(rank(features.get(i), branches.get(i))); }
+        List<List<HybridMaterialCandidate>> shortlists = new ArrayList<>(features.size());
+        int shortlistSize = properties.getReranker().isEnabled()
+            ? Math.max(5, properties.getReranker().getShortlistSize()) : 5;
+        for (int i = 0; i < features.size(); i++) {
+            List<HybridMaterialCandidate> base = rank(features.get(i), branches.get(i), shortlistSize);
+            shortlists.add(validateAttributes(features.get(i), base));
+        }
+        rerank(features, shortlists);
+        List<List<HybridMaterialCandidate>> results = new ArrayList<>(shortlists.size());
+        for (List<HybridMaterialCandidate> shortlist : shortlists) {
+            results.add(new ArrayList<>(shortlist.subList(0, Math.min(5, shortlist.size()))));
+        }
         return results;
     }
 
@@ -71,7 +86,7 @@ public class HybridMaterialSearchService {
         }
     }
 
-    private List<HybridMaterialCandidate> rank(QueryFeatures query, HybridSearchBranches branches) {
+    private List<HybridMaterialCandidate> rank(QueryFeatures query, HybridSearchBranches branches, int limit) {
         if (query.getOriginalText() == null || query.getOriginalText().trim().isEmpty()) { return Collections.emptyList(); }
         Map<String, Accumulator> union = new LinkedHashMap<>();
         addRanks(union, branches.getLexical(), true);
@@ -102,8 +117,138 @@ public class HybridMaterialSearchService {
             .thenComparing(Comparator.comparingDouble(HybridMaterialCandidate::getLexicalTieBreak).reversed())
             .thenComparing(value -> safe(value.getDocument().getMaterialGoodsCode()), String.CASE_INSENSITIVE_ORDER)
             .thenComparing(value -> value.getDocument().getMaterialGoodsId()));
-        return ranked.subList(0, Math.min(5, ranked.size()));
+        return new ArrayList<>(ranked.subList(0, Math.min(limit, ranked.size())));
     }
+
+    private List<HybridMaterialCandidate> validateAttributes(QueryFeatures query, List<HybridMaterialCandidate> base) {
+        if (!properties.getAttributes().isEnabled() || base.isEmpty()) { return base; }
+        List<HybridMaterialCandidate> accepted = new ArrayList<>(base.size());
+        for (HybridMaterialCandidate candidate : base) {
+            if (candidate.isExact()) {
+                meterRegistry.counter("material_matching.attribute.candidate", "outcome", "exact_bypass").increment();
+                accepted.add(candidate); continue;
+            }
+            AttributeValidationResult validation = attributeValidator.validate(query, candidate.getDocument());
+            for (String conflict : validation.getHardConflicts()) {
+                meterRegistry.counter("material_matching.attribute.conflict", "kind", conflict, "severity", "hard").increment();
+            }
+            for (String conflict : validation.getSoftConflicts()) {
+                meterRegistry.counter("material_matching.attribute.conflict", "kind", conflict, "severity", "soft").increment();
+            }
+            if (!validation.isHardRejected()) {
+                meterRegistry.counter("material_matching.attribute.candidate", "outcome", "accepted").increment();
+                accepted.add(candidate.withAttributeScore(
+                    clamp(candidate.getScore() - validation.getPenalty()), validation.getPenalty()));
+            } else {
+                meterRegistry.counter("material_matching.attribute.candidate", "outcome", "hard_rejected").increment();
+            }
+        }
+        if (accepted.isEmpty()) {
+            meterRegistry.counter("material_matching.attribute.fallback", "reason", "all_rejected").increment();
+            return base;
+        }
+        sortFinal(accepted, false);
+        return accepted;
+    }
+
+    private void rerank(List<QueryFeatures> queries, List<List<HybridMaterialCandidate>> shortlists) {
+        if (!properties.getReranker().isEnabled()) { return; }
+        RerankerClient client = rerankerClient.getIfAvailable();
+        if (client == null) {
+            meterRegistry.counter("material_matching.reranker.fallback", "reason", "client_unavailable").increment(shortlists.size());
+            return;
+        }
+        List<RerankRequest> requests = new ArrayList<>();
+        List<Integer> requestIndexes = new ArrayList<>();
+        for (int i = 0; i < shortlists.size(); i++) {
+            List<HybridMaterialCandidate> shortlist = shortlists.get(i);
+            meterRegistry.summary("material_matching.reranker.shortlist_size").record(shortlist.size());
+            if (shortlist.size() < 2) {
+                meterRegistry.counter("material_matching.reranker.skipped", "reason", "shortlist_too_small").increment();
+                continue;
+            }
+            if (shortlist.get(0).isExact()) {
+                meterRegistry.counter("material_matching.reranker.skipped", "reason", "exact_top1").increment();
+                continue;
+            }
+            if (!isAmbiguous(shortlist)) {
+                meterRegistry.counter("material_matching.reranker.skipped", "reason", "not_ambiguous").increment();
+                continue;
+            }
+            List<String> texts = new ArrayList<>(shortlist.size());
+            for (HybridMaterialCandidate candidate : shortlist) { texts.add(rerankerText(candidate.getDocument())); }
+            requests.add(new RerankRequest(queries.get(i).getOriginalText(), texts));
+            requestIndexes.add(i);
+        }
+        if (requests.isEmpty()) { return; }
+        List<RerankOutcome> outcomes;
+        try { outcomes = client.rerank(requests); }
+        catch (RuntimeException error) {
+            meterRegistry.counter("material_matching.reranker.fallback", "reason", "batch_error").increment(requests.size());
+            return;
+        }
+        if (outcomes.size() != requests.size()) {
+            meterRegistry.counter("material_matching.reranker.fallback", "reason", "invalid_batch_size").increment(requests.size());
+            return;
+        }
+        for (int i = 0; i < outcomes.size(); i++) {
+            RerankOutcome outcome = outcomes.get(i);
+            if (!outcome.isSuccess()) {
+                meterRegistry.counter("material_matching.reranker.fallback", "reason", safeReason(outcome.getFailureReason())).increment();
+                continue;
+            }
+            int queryIndex = requestIndexes.get(i);
+            List<HybridMaterialCandidate> shortlist = shortlists.get(queryIndex);
+            if (outcome.getScores().size() != shortlist.size()) {
+                meterRegistry.counter("material_matching.reranker.fallback", "reason", "invalid_score_count").increment();
+                continue;
+            }
+            List<HybridMaterialCandidate> reranked = new ArrayList<>(shortlist.size());
+            boolean valid = true;
+            for (int j = 0; j < shortlist.size(); j++) {
+                double score = outcome.getScores().get(j);
+                if (!Double.isFinite(score)) { valid = false; break; }
+                HybridMaterialCandidate candidate = shortlist.get(j);
+                reranked.add(candidate.isExact() ? candidate :
+                    candidate.withRerankerScore(clamp(score - candidate.getAttributePenalty())));
+            }
+            if (!valid) {
+                meterRegistry.counter("material_matching.reranker.fallback", "reason", "non_finite_score").increment();
+                continue;
+            }
+            sortFinal(reranked, true);
+            shortlists.set(queryIndex, reranked);
+        }
+    }
+
+    private boolean isAmbiguous(List<HybridMaterialCandidate> shortlist) {
+        double margin = Math.max(0d, properties.getReranker().getAmbiguityMargin());
+        return shortlist.get(0).getScore() - shortlist.get(1).getScore() <= margin;
+    }
+
+    private static void sortFinal(List<HybridMaterialCandidate> ranked, boolean reranked) {
+        Comparator<HybridMaterialCandidate> comparator = Comparator.comparing(HybridMaterialCandidate::isExact).reversed()
+            .thenComparing(Comparator.comparingDouble(HybridMaterialCandidate::getScore).reversed())
+            .thenComparing(Comparator.comparingDouble(HybridMaterialCandidate::getRrfScore).reversed());
+        if (!reranked) {
+            comparator = comparator.thenComparing(Comparator.comparingDouble(HybridMaterialCandidate::getLexicalTieBreak).reversed());
+        }
+        ranked.sort(comparator
+            .thenComparing(value -> safe(value.getDocument().getMaterialGoodsCode()), String.CASE_INSENSITIVE_ORDER)
+            .thenComparing(value -> value.getDocument().getMaterialGoodsId()));
+    }
+
+    private static String rerankerText(MaterialSearchDocument document) {
+        StringBuilder text = new StringBuilder(safe(document.getMaterialGoodsName()))
+            .append(" | ").append(safe(document.getMaterialGoodsCode()));
+        for (MaterialSearchUnit unit : document.getUnits()) {
+            if (unit.getUnitName() != null && !unit.getUnitName().trim().isEmpty()) { text.append(" | ").append(unit.getUnitName()); }
+        }
+        return text.toString();
+    }
+
+    private static double clamp(double value) { return Math.max(0d, Math.min(0.999d, value)); }
+    private static String safeReason(String value) { return value == null || !value.matches("[a-zA-Z0-9_-]+") ? "unknown" : value; }
 
     private void addRanks(Map<String, Accumulator> union, List<MaterialSearchHit> hits, boolean lexical) {
         for (MaterialSearchHit hit : hits) {

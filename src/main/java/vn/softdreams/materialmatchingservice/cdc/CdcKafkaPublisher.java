@@ -11,6 +11,7 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.clients.producer.RecordMetadata;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -23,7 +24,7 @@ public class CdcKafkaPublisher {
     private final MeterRegistry meterRegistry;
 
     public CdcKafkaPublisher(
-        KafkaProducer<String, String> producer,
+        @Qualifier("cdcKafkaProducer") KafkaProducer<String, String> producer,
         ObjectMapper objectMapper,
         CdcNormalizerProperties properties,
         MeterRegistry meterRegistry

@@ -251,7 +251,10 @@ public class MaterialSearchIndexerLifecycle implements SmartLifecycle {
         config.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false);
         config.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
         config.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, maxPollRecords);
-        config.put(ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG, properties.getIndexer().getMaxPollInterval().toMillis());
+        config.put(
+            ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG,
+            Math.toIntExact(properties.getIndexer().getMaxPollInterval().toMillis())
+        );
         return new KafkaConsumer<>(config);
     }
 
@@ -308,9 +311,13 @@ public class MaterialSearchIndexerLifecycle implements SmartLifecycle {
 
     private static void shutdown(ExecutorService executor) {
         if (executor == null) { return; }
-        executor.shutdownNow();
-        try { executor.awaitTermination(10, TimeUnit.SECONDS); }
-        catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        executor.shutdown();
+        try {
+            if (!executor.awaitTermination(10, TimeUnit.SECONDS)) { executor.shutdownNow(); }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            executor.shutdownNow();
+        }
     }
 
     private static java.util.concurrent.ThreadFactory named(String prefix) {

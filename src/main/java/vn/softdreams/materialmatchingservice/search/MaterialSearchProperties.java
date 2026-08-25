@@ -20,6 +20,8 @@ public class MaterialSearchProperties {
     private int knnNumCandidates = 200;
     private int rrfK = 60;
     private final Embedding embedding = new Embedding();
+    private final Attributes attributes = new Attributes();
+    private final Reranker reranker = new Reranker();
     private final Indexer indexer = new Indexer();
     private final Reindex reindex = new Reindex();
 
@@ -48,13 +50,20 @@ public class MaterialSearchProperties {
     public int getRrfK() { return rrfK; }
     public void setRrfK(int rrfK) { this.rrfK = rrfK; }
     public Embedding getEmbedding() { return embedding; }
+    public Attributes getAttributes() { return attributes; }
+    public Reranker getReranker() { return reranker; }
     public Indexer getIndexer() { return indexer; }
     public Reindex getReindex() { return reindex; }
 
     public static class Embedding {
         private boolean enabled;
+        private String provider = "local-onnx";
         private String modelId = "intfloat/multilingual-e5-small@919cfbe11fbf4f1b9bb321007c46c14feaf84227";
         private String modelDirectory = "models/multilingual-e5-small/919cfbe11fbf4f1b9bb321007c46c14feaf84227";
+        private String endpoint = "http://localhost:8093";
+        private String authorizationToken;
+        private Duration connectTimeout = Duration.ofSeconds(2);
+        private Duration requestTimeout = Duration.ofSeconds(30);
         private int dimensions = 384;
         private int maxTokens = 128;
         private int batchSize = 32;
@@ -63,10 +72,20 @@ public class MaterialSearchProperties {
 
         public boolean isEnabled() { return enabled; }
         public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public String getProvider() { return provider; }
+        public void setProvider(String provider) { this.provider = provider; }
         public String getModelId() { return modelId; }
         public void setModelId(String modelId) { this.modelId = modelId; }
         public String getModelDirectory() { return modelDirectory; }
         public void setModelDirectory(String modelDirectory) { this.modelDirectory = modelDirectory; }
+        public String getEndpoint() { return endpoint; }
+        public void setEndpoint(String endpoint) { this.endpoint = endpoint; }
+        public String getAuthorizationToken() { return authorizationToken; }
+        public void setAuthorizationToken(String authorizationToken) { this.authorizationToken = authorizationToken; }
+        public Duration getConnectTimeout() { return connectTimeout; }
+        public void setConnectTimeout(Duration connectTimeout) { this.connectTimeout = connectTimeout; }
+        public Duration getRequestTimeout() { return requestTimeout; }
+        public void setRequestTimeout(Duration requestTimeout) { this.requestTimeout = requestTimeout; }
         public int getDimensions() { return dimensions; }
         public void setDimensions(int dimensions) { this.dimensions = dimensions; }
         public int getMaxTokens() { return maxTokens; }
@@ -77,6 +96,65 @@ public class MaterialSearchProperties {
         public void setConcurrency(int concurrency) { this.concurrency = concurrency; }
         public int getIntraOpThreads() { return intraOpThreads; }
         public void setIntraOpThreads(int intraOpThreads) { this.intraOpThreads = intraOpThreads; }
+    }
+
+    public static class Attributes {
+        private boolean enabled;
+        private double softPenalty = 0.05d;
+        private double maximumPenalty = 0.15d;
+
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public double getSoftPenalty() { return softPenalty; }
+        public void setSoftPenalty(double softPenalty) { this.softPenalty = softPenalty; }
+        public double getMaximumPenalty() { return maximumPenalty; }
+        public void setMaximumPenalty(double maximumPenalty) { this.maximumPenalty = maximumPenalty; }
+    }
+
+    public static class Reranker {
+        private boolean enabled;
+        private String endpoint = "http://localhost:8094";
+        private String modelId = "Alibaba-NLP/gte-multilingual-reranker-base@8215cf04918ba6f7b6a62bb44238ce2953d8831c";
+        private String authorizationToken;
+        private Duration connectTimeout = Duration.ofSeconds(2);
+        private Duration requestTimeout = Duration.ofSeconds(5);
+        private int shortlistSize = 5;
+        private int concurrency = 4;
+        private double ambiguityMargin = 0.01d;
+        private int circuitWindowSize = 20;
+        private int circuitMinimumCalls = 10;
+        private double circuitFailureRateThreshold = 0.5d;
+        private Duration circuitOpenDuration = Duration.ofSeconds(30);
+        private int circuitHalfOpenCalls = 3;
+
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public String getEndpoint() { return endpoint; }
+        public void setEndpoint(String endpoint) { this.endpoint = endpoint; }
+        public String getModelId() { return modelId; }
+        public void setModelId(String modelId) { this.modelId = modelId; }
+        public String getAuthorizationToken() { return authorizationToken; }
+        public void setAuthorizationToken(String authorizationToken) { this.authorizationToken = authorizationToken; }
+        public Duration getConnectTimeout() { return connectTimeout; }
+        public void setConnectTimeout(Duration connectTimeout) { this.connectTimeout = connectTimeout; }
+        public Duration getRequestTimeout() { return requestTimeout; }
+        public void setRequestTimeout(Duration requestTimeout) { this.requestTimeout = requestTimeout; }
+        public int getShortlistSize() { return shortlistSize; }
+        public void setShortlistSize(int shortlistSize) { this.shortlistSize = shortlistSize; }
+        public int getConcurrency() { return concurrency; }
+        public void setConcurrency(int concurrency) { this.concurrency = concurrency; }
+        public double getAmbiguityMargin() { return ambiguityMargin; }
+        public void setAmbiguityMargin(double ambiguityMargin) { this.ambiguityMargin = ambiguityMargin; }
+        public int getCircuitWindowSize() { return circuitWindowSize; }
+        public void setCircuitWindowSize(int circuitWindowSize) { this.circuitWindowSize = circuitWindowSize; }
+        public int getCircuitMinimumCalls() { return circuitMinimumCalls; }
+        public void setCircuitMinimumCalls(int circuitMinimumCalls) { this.circuitMinimumCalls = circuitMinimumCalls; }
+        public double getCircuitFailureRateThreshold() { return circuitFailureRateThreshold; }
+        public void setCircuitFailureRateThreshold(double value) { this.circuitFailureRateThreshold = value; }
+        public Duration getCircuitOpenDuration() { return circuitOpenDuration; }
+        public void setCircuitOpenDuration(Duration circuitOpenDuration) { this.circuitOpenDuration = circuitOpenDuration; }
+        public int getCircuitHalfOpenCalls() { return circuitHalfOpenCalls; }
+        public void setCircuitHalfOpenCalls(int circuitHalfOpenCalls) { this.circuitHalfOpenCalls = circuitHalfOpenCalls; }
     }
 
     public static class Indexer {

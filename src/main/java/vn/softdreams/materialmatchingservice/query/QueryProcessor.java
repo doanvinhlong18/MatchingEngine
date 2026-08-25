@@ -2,7 +2,6 @@ package vn.softdreams.materialmatchingservice.query;
 
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -33,7 +32,7 @@ public class QueryProcessor {
         working = unitNormalizer.normalize(working);
 
         List<String> tokens = queryNormalizer.tokenize(working);
-        Map<String, String> attributes = attributeExtractor.extract(working);
+        MaterialAttributes attributes = attributeExtractor.extract(rawDescription);
         String lexicalKey = working.toUpperCase(Locale.ROOT).trim();
 
         return new QueryFeatures(rawDescription, semanticText, lexicalKey, working, tokens, attributes);

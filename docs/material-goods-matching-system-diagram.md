@@ -1,7 +1,7 @@
 # Material Goods Matching — System Diagrams
 
-> Cập nhật: 2026-08-21
-> Các sơ đồ 1–4 mô tả runtime matching. Sơ đồ 5 mô tả CDC/indexing; sơ đồ 8 là ONNX baseline đã benchmark và sơ đồ 9 là kiến trúc đích với hai TEI service.
+> Cập nhật: 2026-08-24
+> Các sơ đồ 1–4 mô tả runtime matching. Sơ đồ 5 mô tả CDC/indexing; sơ đồ 8 là hybrid baseline và sơ đồ 9 gồm TEI embedding cùng Phase 3 reranker đã pass local gate nhưng chưa rollout.
 
 ## 1. Kiến trúc runtime hiện tại
 
@@ -21,7 +21,7 @@ flowchart LR
     SQL -.->|"MaterialAlias / MappingHistory nếu đã migrate"| MMS
 ```
 
-Elasticsearch và local ONNX embedding đã có trong runtime sau feature flag. Đây là baseline kỹ thuật; response mặc định vẫn đi nhánh legacy và hybrid chỉ chạy shadow cho tới khi quality gate pass. Kiến trúc đích thay ONNX bằng TEI embedding và bổ sung một TEI reranker độc lập, không tự viết ML Service.
+Elasticsearch, ONNX baseline, TEI embedding và Phase 3 attribute/reranker đều có sau feature flag. Phase 3 đã pass local held-out gate; response vẫn đi nhánh legacy và hybrid chỉ được chạy shadow cho tới khi Phase 2 staged full reindex/read alias hoàn tất. Không tự viết ML Service.
 
 Vai trò:
 
@@ -318,7 +318,7 @@ Không có một global watermark đáng tin cậy giữa các cluster độc l�
 ```mermaid
 flowchart LR
     Q["Description"] --> LEX["Lexical retrieval<br/>Exact + Jaccard/BM25 + Fuzzy"]
-    Q --> EMBQ["TEI Query Embedding<br/>(target)"]
+    Q --> EMBQ["TEI Query Embedding<br/>(local implemented; rollout gated)"]
     EMBQ --> SEM["Vector kNN Retrieval"]
     IDX2[("Search / Vector Index")] --> SEM
     LEX --> HCU["Hybrid Candidate Union"]
@@ -328,7 +328,7 @@ flowchart LR
     RR --> HTK["Top-1 + Top-K"]
 ```
 
-Kafka/Connect/UI local, live GR1/GR2 connector và normalizer trong mục 5 đã chạy; chúng chưa tham gia request-path matching hiện tại. Elasticsearch/ONNX baseline đã benchmark nhưng quality gate còn fail. TEI embedding migration, TEI reranker, dev/UAT security, monitoring và staged full reindex vẫn chưa hoàn thành.
+Kafka/Connect/UI local, live GR1/GR2 connector và normalizer trong mục 5 đã chạy; chúng chưa tham gia request-path matching hiện tại. Full Phase 3 attribute/reranker đã pass local held-out gate với shortlist `5`, margin `0,01`. Dev/UAT security, monitoring và staged full reindex/read-alias rollout vẫn chưa hoàn thành.
 
 ## 6. Contract xuyên các tầng
 
@@ -422,14 +422,14 @@ sequenceDiagram
     C->>ES: Validate count/dimension and atomic switch read alias
 ```
 
-Ở checkpoint hiện tại pipeline kỹ thuật và benchmark đã chạy, nhưng read alias của catalog thật chưa switch và quality gate còn fail. Runtime response phải giữ `legacy` hoặc `shadow`.
+Ở checkpoint hiện tại Phase 3 local quality gate đã pass, nhưng read alias của catalog thật chưa switch và staged full reindex chưa chạy. Runtime response vẫn phải giữ `legacy` hoặc `shadow`.
 
 ## 9. Kiến trúc đích — hai TEI service
 
 ```mermaid
 flowchart LR
     DIRTY[material-goods-dirty-v1] --> IDX[material-search-indexer-v1]
-    IDX -->|batch passage: max 32| TEIE["TEI Embedding :8084<br/>multilingual-e5-small<br/>pinned revision"]
+    IDX -->|batch passage: max 32| TEIE["TEI Embedding :8093<br/>multilingual-e5-small<br/>pinned revision"]
     TEIE -->|384d normalized vector| ES[(Elasticsearch)]
 
     Q[Descriptions] --> QP[QueryProcessor + aliases]
@@ -441,12 +441,13 @@ flowchart LR
     BM --> RRF[RRF k=60]
     KN --> RRF
     RRF --> ATTR[Attribute validation]
-    ATTR -->|Top-N pairs| TEIR["TEI Reranker :8085<br/>gte-multilingual-reranker-base<br/>pinned revision"]
+    ATTR -->|Top-N pairs| TEIR["TEI Reranker :8094 (Phase 3)<br/>gte-multilingual-reranker-base<br/>pinned revision"]
     TEIR --> EXACT[Exact code/name override]
     EXACT --> TOP[Top-1 + Top-5]
 
     TEIE -.->|query failure| LF[Lexical-only / legacy fallback]
     TEIR -.->|timeout / 429 / 5xx| EXACT
+    TEIR -.->|circuit open| EXACT
 ```
 
 Hai model không chạy chung một process:
@@ -462,8 +463,9 @@ flowchart TB
 
 Quy tắc chuyển đổi:
 
-- Phase 2.9 thêm `TeiEmbeddingProvider` sau interface `EmbeddingProvider` hiện có.
+- Phase 2.9 đã thêm `TeiEmbeddingProvider` sau interface `EmbeddingProvider`; local endpoint là `8093`, không đổi Matching Engine HTTP `8084` hoặc gRPC `9095`.
 - Indexer chỉ commit Kafka offset sau Elasticsearch ACK hoặc retry/DLQ ACK; lỗi TEI transient không được làm mất dirty event.
 - Đổi embedding model/revision bắt buộc tạo index generation mới và full reindex trước khi switch alias.
 - Đổi reranker không cần reindex nhưng phải chạy lại evaluation và rollout bằng feature flag.
+- Reranker chỉ sắp lại shortlist liên quan; response vẫn là `SUGGESTED` với Top-1 + Top-5, không dùng confidence để auto-map.
 - ONNX chỉ được gỡ sau khi TEI pass golden-vector parity, accuracy, latency, fallback và staged full-reindex.

@@ -1,6 +1,6 @@
 # Material Goods Matching — Implementation Plan
 
-> Cập nhật: 2026-08-21
+> Cập nhật: 2026-08-24
 > Đây là checklist thực thi. Kiến trúc và thuật toán chi tiết nằm trong `material-goods-matching-plan.md`.
 
 ## 1. Trạng thái tổng quan
@@ -9,12 +9,12 @@
 |---|---|---|
 | 0 | Service, gRPC contracts, nối BE/dbtservice/FE | Hoàn thành phần code chính |
 | 1 | Lexical matching + Top-1/Top-5 + chọn lại | Hoàn thành MVP và đã test runtime |
-| 2 | Kafka/CDC + semantic/vector index + TEI embedding | Phase 2.3–2.4 local đã pass; Phase 2.5–2.8 ONNX baseline đã benchmark; Phase 2.9 chuyển sang TEI chưa bắt đầu |
-| 3 | Attribute validation + TEI reranking | Chưa bắt đầu |
+| 2 | Kafka/CDC + semantic/vector index + TEI embedding | Phase 2.3–2.4 local đã pass; Phase 2.5–2.8 ONNX baseline đã benchmark; Phase 2.9 TEI local đã triển khai/benchmark nhưng chưa đạt quality gate và chưa full reindex source DB |
+| 3 | Attribute validation + TEI reranking | **Hoàn thành local + staged-ready**; dev tuning và held-out quality gate đã pass với shortlist `5`, margin `0,01` |
 | 4 | Mapping memory/personalization | Chưa bắt đầu |
 | 5 | Learning-to-Rank | Chưa bắt đầu |
 
-Runtime response mặc định vẫn là **legacy lexical**. Repository đã có Kafka/Kafka Connect/UI local, normalizer, Elasticsearch/Kibana `8.19.20`, local ONNX embedding và hybrid search. ONNX chỉ là baseline đã triển khai; kiến trúc đích dùng TEI, không tự viết ML Service. Hybrid chưa đạt quality gate nên chưa được phép trả response production; TEI migration, dev/UAT hardening, alerting và staged full reindex trên source DB vẫn chưa hoàn thành.
+Runtime response mặc định vẫn là **legacy lexical**. Repository đã có Kafka/Kafka Connect/UI local, normalizer, Elasticsearch/Kibana `8.19.20`, ONNX baseline, TEI embedding và Phase 3 hybrid search. Full Phase 3 đã pass held-out quality gate, nhưng chưa được phép trả response `hybrid` vì Phase 2 staged full reindex/read-alias rollout, dev/UAT hardening và alerting vẫn chưa hoàn thành.
 
 ## 2. Phase 0 — Kết nối end-to-end
 
@@ -231,21 +231,21 @@ Phase 1 được xem là hoàn thành về **coverage và chức năng UI**, ch�
 - [x] Union lexical và semantic candidates theo MaterialGoods ID bằng RRF.
 - [x] Exact code/name có ưu tiên mạnh.
 - [x] Không thay đổi contract Top-1 + Top-K của FE/BE/dbtservice.
-- [ ] Chuyển embedding runtime sang TEI và chạy lại benchmark.
+- [x] Thêm TEI embedding runtime và chạy lại benchmark riêng; chưa rollout vì quality gate fail.
 - [ ] Đánh giá shadow với lexical baseline trước khi bật cho người dùng thật.
 
 ### 4.9. Phase 2.9 — Chuyển embedding sang TEI
 
-- [ ] Tạo `infra/tei` với TEI image chính thức; pin immutable image digest, không dùng `latest`.
-- [ ] Tạo service `tei-embedding` riêng, local port `8084`, model `intfloat/multilingual-e5-small` và revision Hugging Face cố định.
-- [ ] Persistent model cache, health/readiness check, giới hạn CPU/RAM và smoke-test script.
-- [ ] Thêm `TeiEmbeddingProvider` gọi TEI batch endpoint với timeout, connection pool và response dimension validation.
-- [ ] Chọn provider bằng config `local-onnx|tei`; mặc định vẫn giữ `local-onnx` cho tới khi TEI pass verification.
-- [ ] Giữ đúng prefix `query:`/`passage:`, `normalize=true`, batch tối đa 32 và vector 384 chiều.
-- [ ] Golden-vector parity test giữa ONNX baseline và TEI trên mô tả tiếng Việt; sai khác phải được giải thích trước reindex.
-- [ ] Indexer coi TEI timeout/429/5xx là transient, publish retry bền vững rồi mới commit source offset.
-- [ ] Request embedding lỗi thì chạy Elasticsearch lexical-only hoặc fallback legacy; không trả request lỗi chỉ vì TEI unavailable.
-- [ ] Chạy lại held-out accuracy, Recall@5, single-query p95 và batch latency bằng TEI.
+- [x] Tạo `infra/tei` với TEI CPU `1.9.3` pin Linux AMD64 digest; không dùng `latest`.
+- [x] Tạo service `tei-embedding` riêng, local port `8093`, model `intfloat/multilingual-e5-small` và revision Hugging Face cố định.
+- [x] Persistent model cache, health/readiness check, giới hạn CPU/RAM và smoke-test script.
+- [x] Thêm `TeiEmbeddingProvider` gọi TEI batch endpoint với timeout, HTTP connection pool và response dimension validation.
+- [x] Chọn provider bằng config `local-onnx|tei`; mặc định vẫn giữ `local-onnx` cho tới khi rollout pass đầy đủ.
+- [x] Giữ đúng prefix `query:`/`passage:`, `normalize=true`, batch tối đa 32 và vector 384 chiều.
+- [x] Golden-vector parity test giữa ONNX baseline và TEI trên mô tả tiếng Việt đạt cosine tối thiểu `0,995`.
+- [x] Indexer coi TEI timeout/network/408/429/5xx là transient, publish retry bền vững rồi mới commit source offset.
+- [x] Request embedding lỗi thì chạy Elasticsearch lexical-only hoặc fallback legacy; không trả request lỗi chỉ vì TEI unavailable.
+- [x] Chạy lại held-out benchmark bằng TEI: Accuracy@1 `94,12%`, Recall@5 `98,69%`, p95 `1.152 ms`, batch `5.885 ms`; quality gate fail.
 - [ ] Tạo physical index generation mới và full reindex hoàn toàn bằng cùng TEI model revision.
 - [ ] Chỉ chuyển `shadow/hybrid` sang TEI sau khi index READY và benchmark pass.
 - [ ] Chỉ gỡ ONNX Runtime, DJL tokenizer và model artifact local sau khi TEI rollout ổn định.
@@ -265,18 +265,18 @@ Phase 1 được xem là hoàn thành về **coverage và chức năng UI**, ch�
 
 ## 5. Phase 3 — Attribute validation và TEI reranking
 
-- [ ] Chuẩn hóa schema attribute theo nhóm VTHH.
-- [ ] HARD reject cho thuộc tính không thể tương thích.
-- [ ] SOFT penalty cho khác biệt có thể chấp nhận.
-- [ ] Tạo TEI service `tei-reranker` riêng, local port `8085`, không dùng chung process với embedding.
-- [ ] Dùng `Alibaba-NLP/gte-multilingual-reranker-base` với Hugging Face revision cố định; benchmark tiếng Việt trước khi chốt production.
-- [ ] Thêm `TeiRerankerClient` và batch rerank shortlist Top-N sau RRF/attribute validation.
-- [ ] Chạy validator trước TEI cross-encoder reranker.
-- [ ] Exact code/name hard evidence không bị neural score làm regression.
-- [ ] Reranker timeout/429/5xx thì giữ nguyên thứ tự RRF/exact, không làm hỏng request.
-- [ ] Đo accuracy, MRR/NDCG, p95 và batch latency; chỉ bật nếu cải thiện đủ lớn so với hybrid không rerank.
-- [ ] Scale, circuit breaker, metrics và rollout feature flag độc lập với `tei-embedding`.
-- [ ] Phân tầng `AUTO_MATCHED`/`SUGGESTED` bằng confidence model đã hiệu chỉnh.
+- [x] Chuẩn hóa schema attribute v1 theo benchmark: model, màu, count, mass/volume/length/tip/diameter và product family ưu tiên nhóm regression.
+- [x] HARD reject chỉ khi query và candidate đều có thuộc tính chắc chắn nhưng không tương thích.
+- [x] SOFT penalty có giới hạn cho quy cách/feature; thiếu thuộc tính không tạo conflict và all-rejected fallback về ranking gốc.
+- [x] Tạo TEI service `tei-reranker` riêng, local port `8094`, không dùng chung process với embedding.
+- [x] Pin `Alibaba-NLP/gte-multilingual-reranker-base` bằng Hugging Face revision cố định.
+- [x] Thêm `TeiRerankerClient` và batch rerank shortlist Top-N sau RRF/attribute validation.
+- [x] Chạy validator trước TEI cross-encoder reranker.
+- [x] Exact code/name hard evidence không bị neural score làm regression.
+- [x] Reranker timeout/network/408/429/5xx/invalid response/circuit-open giữ nguyên thứ tự RRF/attribute, không làm hỏng request.
+- [x] Đo accuracy, MRR/NDCG, p95 và batch latency trên dev/held-out; full Phase 3 pass gate và không thấp hơn TEI baseline về MRR@5/NDCG@5.
+- [x] Thêm concurrency, circuit breaker cửa sổ 20/minimum 10/failure 50%/open 30s/half-open 3, metrics và feature flag độc lập với `tei-embedding`.
+- [x] Giữ nguyên contract `SUGGESTED`: luôn trả Top-1 + Top-K liên quan nhất; Phase 3 không dùng confidence để auto-map hoặc ẩn candidate.
 
 Hiện tại engine chỉ trả `SUGGESTED` khi có candidate; Top-1 vẫn được pre-fill.
 
@@ -315,14 +315,41 @@ Một thay đổi chỉ được coi là xong khi:
 |---|---|---|
 | Elasticsearch/Kibana `8.19.20` | Done | Compose, persistent volume, health, index mapping và alias scripts đã chạy |
 | Local ONNX embedding baseline | Done | E5-small revision/checksum cố định, query/passage prefix, mean pooling + L2, batch 32 |
-| TEI embedding migration | Planned | `tei-embedding` port 8084; thay ONNX sau parity/benchmark/full reindex |
-| TEI reranker | Planned Phase 3 | `tei-reranker` port 8085; GTE multilingual reranker; chỉ rerank shortlist |
+| TEI embedding migration | Implemented, not rolled out | `tei-embedding` port 8093; smoke/parity/benchmark đã pass kỹ thuật, quality gate vẫn fail nên chưa full reindex/switch |
+| TEI reranker | Done local, not rolled out | `tei-reranker` port 8094; shortlist `5`, ambiguity margin `0,01`; validator trước rerank, circuit breaker, fail-open và live benchmark đã pass |
 | Custom ML Service | Removed | Không tự xây inference service; fine-tuned models được publish lên Hugging Face và serve bằng TEI |
 | `material-search-indexer-v1` | Implemented | Coalesce theo aggregate, tombstone, external version, retry/DLQ/manual commit; staged GR1/GR2 chưa chạy |
 | Full reindex L0/L1 | Implemented | CLI-only, keyset 500, snapshot version 1, vector barrier, atomic alias; chưa execute với DB thật |
 | Hybrid request path | Implemented | `legacy/shadow/hybrid`, BM25 + kNN + RRF, exact override, fallback toàn request |
 | Held-out benchmark | Executed | 153 query; report đã ghi trong `benchmark/reports/v1` |
-| Quality gate | Fail | Accuracy@1 94,12% và p95 1.092ms; giữ `legacy`/`shadow` |
+| Phase 2 TEI baseline gate | Fail | Accuracy@1 `94,12%`; chưa dùng baseline TEI đơn lẻ để bật `hybrid` |
+| Phase 3 local held-out gate | Pass | Accuracy@1 `96,08%`, Recall@5 `98,69%`, p95 `71 ms`, batch `5.186 ms`; rollout vẫn chờ Phase 2 staged full reindex |
 | Dev/UAT hardening | Pending | Security, TLS/secrets, dashboard/alert, production onboarding |
 
 Phase 2.5–2.8 được coi là **technical MVP local bằng ONNX**, không phải rollout hybrid hoàn tất. Phase 2.9 chuyển embedding sang TEI phải pass parity, benchmark và staged full reindex. Chỉ đánh dấu response `hybrid` hoàn thành sau khi report có `qualityGatePassed=true` và staged full reindex/CDC/TEI pass.
+
+## 10. Checkpoint Phase 2.9 — 2026-08-22
+
+| Hạng mục | Kết quả |
+|---|---|
+| TEI runtime | CPU `1.9.3`, immutable digest, model revision cố định, healthy tại `127.0.0.1:8093` |
+| Java integration | `TeiEmbeddingProvider`, config `local-onnx|tei`, explicit prefix/normalize, batch/dimension validation |
+| Failure semantics | Search lexical fallback; indexer retry bền vững cho network/timeout/408/429/5xx |
+| Tests | 6 unit tests embedding pass; TEI↔ONNX parity tiếng Việt pass cosine `>=0,995`; Compose và live smoke pass |
+| Held-out | 875 catalog, 153 query, Accuracy@1 `94,12%`, Recall@5 `98,69%`, p95 `1.152 ms`, batch `5.885 ms` |
+| Rollout decision | `qualityGatePassed=false`; giữ `legacy`, chưa full reindex catalog thật, chưa switch read alias, chưa gỡ ONNX |
+
+## 11. Checkpoint Phase 3 hoàn thành local — 2026-08-24
+
+| Hạng mục | Kết quả |
+|---|---|
+| Attribute schema v1 | Generic measurements/model/color/count và product-family rules theo regression của benchmark dev |
+| Validation semantics | HARD conflict khi hai phía đều biết; SOFT penalty capped; exact bypass; all-rejected fallback |
+| TEI reranker client | Pinned service `8094`, per-query fallback, index restoration, timeout/network/HTTP/invalid-response handling |
+| Circuit breaker | Window 20, minimum 10, failure rate 50%, open 30s, half-open 3; có metrics transition/rejection |
+| Pipeline tests | Validator-before-reranker, exact protection, penalty reorder, all-rejected fallback, failure giữ ranking và Top-5 |
+| Automated verification | 30 targeted tests: 0 failure/error, 1 conditional skip; full suite 70 test: 0 failure/error, 3 opt-in/conditional skip |
+| Benchmark tooling | Bốn mode baseline/attributes/reranker/phase3; grid chính `5/10/20 × 0.05/0.10/0.20`, fallback latency `5 × 0.005/0.01/0.02`; chọn config chỉ trong nhóm pass gate |
+| Dev tuning | Khóa shortlist `5`, ambiguity margin `0,01`: Accuracy@1 `97,59%`, Recall@5 `98,80%`, MRR@5 `98,19%`, NDCG@5 `98,35%`, p95 `69 ms`, batch `4.823 ms` |
+| Held-out full Phase 3 | Accuracy@1 `96,08%`, Recall@5 `98,69%`, MRR@5 `97,22%`, NDCG@5 `97,60%`, exact regression `0`, p95 `71 ms`, batch `5.186 ms`; `qualityGatePassed=true` |
+| Rollout decision | Phase 3 **Complete local + staged-ready**; feature vẫn mặc định tắt và response vẫn `legacy`/`SUGGESTED` tới khi Phase 2 staged full reindex/read alias hoàn tất |

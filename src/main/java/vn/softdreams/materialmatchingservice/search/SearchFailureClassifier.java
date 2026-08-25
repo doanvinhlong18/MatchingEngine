@@ -19,6 +19,9 @@ public class SearchFailureClassifier {
             if (current instanceof ElasticsearchOperationException) {
                 return ((ElasticsearchOperationException) current).isTransientFailure();
             }
+            if (current instanceof TeiEmbeddingException) {
+                return ((TeiEmbeddingException) current).isTransientFailure();
+            }
             if (current instanceof ConnectException || current instanceof SocketTimeoutException || current instanceof IOException) { return true; }
             current = current.getCause();
         }

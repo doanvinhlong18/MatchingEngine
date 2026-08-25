@@ -9,6 +9,7 @@ $repositoryRoot = Resolve-Path (Join-Path $PSScriptRoot '..\..\..')
 if (-not $ModelDirectory) {
     $ModelDirectory = Join-Path $repositoryRoot 'models\multilingual-e5-small\919cfbe11fbf4f1b9bb321007c46c14feaf84227'
 }
+$executeValue = $Execute.IsPresent.ToString().ToLowerInvariant()
 $arguments = @(
     '--spring.profiles.active=dev',
     '--spring.devtools.restart.enabled=false',
@@ -18,10 +19,11 @@ $arguments = @(
     '--material-matching.search.mode=LEGACY',
     '--material-matching.search.embedding.enabled=true',
     "--material-matching.search.embedding.model-directory=$ModelDirectory",
-    '--material-matching.search.indexer.enabled=true',
-    '--material-matching.search.indexer.workers-enabled=true',
+    '--material-matching.cdc.normalizer.enabled=false',
+    "--material-matching.search.indexer.enabled=$executeValue",
+    "--material-matching.search.indexer.workers-enabled=$executeValue",
     '--material-matching.search.reindex.enabled=true',
-    "--material-matching.search.reindex.execute=$($Execute.IsPresent.ToString().ToLowerInvariant())",
+    "--material-matching.search.reindex.execute=$executeValue",
     '--material-matching.search.reindex.exit-after-run=true',
     "--material-matching.search.physical-index=$PhysicalIndex"
 )

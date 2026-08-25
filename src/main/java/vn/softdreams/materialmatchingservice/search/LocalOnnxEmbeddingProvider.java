@@ -19,11 +19,11 @@ import java.util.Map;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import javax.annotation.PreDestroy;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.stereotype.Component;
 
 @Component
-@ConditionalOnProperty(prefix = "material-matching.search.embedding", name = "enabled", havingValue = "true")
+@ConditionalOnExpression("${material-matching.search.embedding.enabled:false} && '${material-matching.search.embedding.provider:local-onnx}' == 'local-onnx'")
 public class LocalOnnxEmbeddingProvider implements EmbeddingProvider {
     private final MaterialSearchProperties.Embedding properties;
     private final MeterRegistry meterRegistry;

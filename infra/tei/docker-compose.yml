@@ -1,0 +1,67 @@
+name: material-goods-tei-local
+
+services:
+  tei-embedding:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.3@sha256:c26a226262ad4ff3330fb30b76653c1bb65da2fcf413b92284545a010e0a8a48
+    command:
+      - --model-id
+      - ${TEI_MODEL_ID:-intfloat/multilingual-e5-small}
+      - --revision
+      - ${TEI_MODEL_REVISION:-919cfbe11fbf4f1b9bb321007c46c14feaf84227}
+      - --dtype
+      - float32
+      - --max-client-batch-size
+      - ${TEI_MAX_CLIENT_BATCH_SIZE:-32}
+      - --max-batch-tokens
+      - ${TEI_MAX_BATCH_TOKENS:-4096}
+      - --huggingface-hub-cache
+      - /data
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+    ports:
+      - "127.0.0.1:${TEI_EMBEDDING_HOST_PORT:-8093}:80"
+    volumes:
+      - tei-model-cache:/data
+    cpus: ${TEI_CPU_LIMIT:-4.0}
+    mem_limit: ${TEI_MEMORY_LIMIT:-2g}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:80/health >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 120s
+    restart: unless-stopped
+
+  tei-reranker:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.3@sha256:c26a226262ad4ff3330fb30b76653c1bb65da2fcf413b92284545a010e0a8a48
+    command:
+      - --model-id
+      - ${TEI_RERANKER_MODEL_ID:-Alibaba-NLP/gte-multilingual-reranker-base}
+      - --revision
+      - ${TEI_RERANKER_MODEL_REVISION:-8215cf04918ba6f7b6a62bb44238ce2953d8831c}
+      - --dtype
+      - float32
+      - --max-client-batch-size
+      - ${TEI_RERANKER_MAX_CLIENT_BATCH_SIZE:-32}
+      - --max-batch-tokens
+      - ${TEI_RERANKER_MAX_BATCH_TOKENS:-2048}
+      - --huggingface-hub-cache
+      - /data
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+    ports:
+      - "127.0.0.1:${TEI_RERANKER_HOST_PORT:-8094}:80"
+    volumes:
+      - tei-model-cache:/data
+    cpus: ${TEI_RERANKER_CPU_LIMIT:-8.0}
+    mem_limit: ${TEI_RERANKER_MEMORY_LIMIT:-4g}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:80/health >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 180s
+    restart: unless-stopped
+
+volumes:
+  tei-model-cache:

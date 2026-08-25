@@ -1,7 +1,7 @@
 # Material Goods Matching — Architecture Plan
 
-> Cập nhật: 2026-08-21
-> Tài liệu này phân biệt rõ **hệ thống đang chạy**, **baseline ONNX đã benchmark** và **kiến trúc TEI dự kiến**. Hạng mục TEI chưa được triển khai runtime.
+> Cập nhật: 2026-08-24
+> Tài liệu này phân biệt rõ **response đang chạy**, **baseline ONNX/TEI embedding** và **Phase 3 đã pass local held-out gate nhưng chưa rollout**.
 
 ## 1. Mục tiêu nghiệp vụ
 
@@ -32,14 +32,15 @@ Quy ước UX hiện tại:
 | Top-1 auto-fill + Top-5 candidate | Đã triển khai |
 | Candidate trong combo-box qua `rawDescription` | Đã triển khai |
 | Alias dictionary | Có code; chỉ có tác dụng khi bảng/dữ liệu alias tồn tại |
-| Unit normalization và trích xuất thuộc tính cơ bản | Có code; thuộc tính chưa tham gia reject/rerank |
+| Unit normalization và attribute validation | Đã có schema v1, HARD/SOFT validation, exact bypass và all-rejected fallback sau feature flag |
 | Feedback vào `MaterialGoodsMappingHistory` | Có code; cần migration DB tương ứng |
 | Kafka infrastructure | Local Kafka/Connect/UI `4.0.2` đã chạy; dev/UAT chưa provision; production dùng cluster có sẵn |
 | CDC → Kafka catalog synchronization | Đã có topics, connector/scripts cho GR1/GR2; live connector/probe còn chờ credential non-production |
-| Elasticsearch hybrid BM25 + kNN + RRF | **Đã triển khai/benchmark local; chưa đạt quality gate** |
+| Elasticsearch hybrid BM25 + kNN + RRF | **Đã triển khai; baseline TEI fail nhưng full Phase 3 đã pass local held-out gate** |
 | Elasticsearch | **Đã dựng local `8.19.20`; read alias production chưa switch** |
-| Local ONNX `multilingual-e5-small` | **Baseline kỹ thuật đã triển khai; sẽ được thay bằng TEI** |
-| TEI embedding/reranker | **Đã chốt kiến trúc; chưa triển khai runtime** |
+| Local ONNX `multilingual-e5-small` | **Baseline kỹ thuật đã triển khai; vẫn giữ làm rollback cho tới khi TEI rollout pass** |
+| TEI embedding | **Đã triển khai/smoke/parity/benchmark local tại `8093`; chưa full reindex hoặc switch alias** |
+| TEI reranker | **Đã pass smoke, dev tuning và held-out benchmark tại `8094`; shortlist `5`, margin `0,01`; chưa rollout** |
 | ML Service tự viết | **Loại khỏi kế hoạch** |
 | Learning-to-Rank | **Chưa triển khai** |
 
@@ -64,7 +65,7 @@ FE
   <- Top-1 + candidate groups
 ```
 
-Material Matching Service đã có feature-flag `legacy/shadow/hybrid`, Elasticsearch hybrid retrieval và embedding ONNX nội bộ. Đây là baseline kỹ thuật hiện tại, không phải kiến trúc inference đích. Mặc định vẫn là `legacy`; `hybrid` chưa được bật vì benchmark local chưa đạt quality gate. Kiến trúc đích dùng hai TEI service độc lập cho embedding và reranker, không tự viết ML Service.
+Material Matching Service đã có feature-flag `legacy/shadow/hybrid`, Elasticsearch hybrid retrieval, ONNX baseline, `TeiEmbeddingProvider`, attribute validation và TEI reranker. Full Phase 3 đã pass local held-out gate, nhưng mặc định vẫn là `legacy` và chưa bật `hybrid` vì Phase 2 staged full reindex/read-alias rollout chưa hoàn tất. Kiến trúc dùng hai TEI service độc lập, không tự viết ML Service.
 
 ## 4. Hai luồng phục vụ màn hình
 
@@ -138,7 +139,7 @@ Không chuyển `uniqueidentifier` sang `varchar(36)` rồi bind bằng `UUIDCha
 5. Tokenize.
 6. Trích xuất sơ bộ weight, volume, diameter.
 
-Attribute hiện mới được trích xuất; chưa có `AttributeValidator` để loại candidate sai thuộc tính.
+Phase 3 đã thêm `MaterialAttributeValidator`: conflict chắc chắn có thể HARD reject, khác biệt quy cách/feature dùng SOFT penalty, còn thuộc tính thiếu không bị suy diễn thành conflict. Exact code/name được bypass và nếu mọi candidate bị reject thì engine fallback về ranking gốc.
 
 ### 5.3. Scoring
 
@@ -181,7 +182,7 @@ Matching engine hiện trả:
 - `SUGGESTED`: có ít nhất một candidate; Top-1 vẫn được pre-fill.
 - `UNMATCHED`: mô tả rỗng hoặc candidate pool rỗng.
 
-Chưa có confidence model đủ dữ liệu để phân tầng `AUTO_MATCHED` và `SUGGESTED`. Score vẫn được giữ nội bộ để xếp hạng; chưa cần truyền score xuyên qua combo-box proto vì thứ tự đã được engine quyết định.
+Engine chủ đích giữ `SUGGESTED` cho mọi kết quả có candidate. Không dùng confidence để auto-map hoặc cắt danh sách; score chỉ dùng nội bộ để xếp Top-1 + Top-K và không cần truyền xuyên combo-box proto.
 
 ## 6. Phạm vi và giới hạn
 
@@ -420,7 +421,7 @@ Mode rollout:
 - `shadow`: chạy hybrid để so sánh nhưng vẫn trả legacy;
 - `hybrid`: chỉ bật sau full reindex READY và quality gate pass.
 
-Kết quả hiện tại chưa cho phép bật `hybrid`. Việc tiếp theo là tune trên `queries-dev.json` (ưu tiên giảm regression nhóm bút và giảm inference latency), sau đó chạy lại đúng held-out `queries-test.json` một lần để quyết định.
+Baseline TEI embedding ngày 2026-08-22 chưa đạt gate. Ngày 2026-08-24, Phase 3 đã khóa shortlist `5`, ambiguity margin `0,01` trên dev và pass held-out `queries-test.json`: Accuracy@1 `96,08%`, Recall@5 `98,69%`, MRR@5 `97,22%`, NDCG@5 `97,60%`, exact regression `0`, p95 `71 ms`, batch `5.186 ms`. Phase 3 hoàn thành local + staged-ready; không bật `hybrid` trước khi Phase 2 full reindex/read alias staged hoàn tất.
 
 ## 12. Kiến trúc inference đích với TEI
 
@@ -428,8 +429,8 @@ Không tạo Remote ML Service riêng. Dùng hai TEI deployment độc lập:
 
 | Service | Model ban đầu | Vai trò |
 |---|---|---|
-| `tei-embedding` | `intfloat/multilingual-e5-small` | Batch passage embedding cho indexer và query embedding cho request |
-| `tei-reranker` | `Alibaba-NLP/gte-multilingual-reranker-base` | Cross-encoder rerank shortlist sau RRF và attribute validation |
+| `tei-embedding` (`8093`) | `intfloat/multilingual-e5-small` | Batch passage embedding cho indexer và query embedding cho request |
+| `tei-reranker` (`8094`, Phase 3) | `Alibaba-NLP/gte-multilingual-reranker-base` | Cross-encoder rerank shortlist sau RRF và attribute validation |
 
 Pipeline đích:
 

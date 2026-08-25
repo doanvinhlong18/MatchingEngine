@@ -15,6 +15,9 @@
 # ===================================================================
 
 spring:
+  devtools:
+    restart:
+      enabled: ${SPRING_DEVTOOLS_RESTART_ENABLED:false}
   datasource133Group1:
     type: com.zaxxer.hikari.HikariDataSource
     url: jdbc:sqlserver://10.100.122.150:1433;database=EB99_GR1
@@ -109,19 +112,44 @@ grpc:
 
 material-matching:
   search:
-    enabled: ${MATERIAL_SEARCH_ENABLED:false}
+    enabled: ${MATERIAL_SEARCH_ENABLED:true}
     mode: ${MATERIAL_SEARCH_MODE:LEGACY}
     endpoint: ${MATERIAL_SEARCH_ENDPOINT:http://localhost:9200}
     physical-index: ${MATERIAL_SEARCH_PHYSICAL_INDEX:material-goods-v1-000001}
     read-alias: material-goods-read-v1
     write-alias: material-goods-write-v1
     embedding:
-      enabled: ${MATERIAL_SEARCH_EMBEDDING_ENABLED:false}
+      enabled: ${MATERIAL_SEARCH_EMBEDDING_ENABLED:true}
+      provider: ${MATERIAL_SEARCH_EMBEDDING_PROVIDER:tei}
+      model-id: ${MATERIAL_SEARCH_EMBEDDING_MODEL_ID:intfloat/multilingual-e5-small@919cfbe11fbf4f1b9bb321007c46c14feaf84227}
       model-directory: ${MATERIAL_SEARCH_MODEL_DIR:models/multilingual-e5-small/919cfbe11fbf4f1b9bb321007c46c14feaf84227}
+      endpoint: ${MATERIAL_SEARCH_EMBEDDING_ENDPOINT:http://localhost:8093}
+      authorization-token: ${MATERIAL_SEARCH_EMBEDDING_TOKEN:}
+      connect-timeout: ${MATERIAL_SEARCH_EMBEDDING_CONNECT_TIMEOUT:2s}
+      request-timeout: ${MATERIAL_SEARCH_EMBEDDING_REQUEST_TIMEOUT:30s}
       dimensions: 384
       max-tokens: 128
       batch-size: 32
       concurrency: ${MATERIAL_SEARCH_EMBEDDING_CONCURRENCY:2}
+    attributes:
+      enabled: ${MATERIAL_SEARCH_ATTRIBUTES_ENABLED:true}
+      soft-penalty: ${MATERIAL_SEARCH_ATTRIBUTE_SOFT_PENALTY:0.05}
+      maximum-penalty: ${MATERIAL_SEARCH_ATTRIBUTE_MAX_PENALTY:0.15}
+    reranker:
+      enabled: ${MATERIAL_SEARCH_RERANKER_ENABLED:true}
+      endpoint: ${MATERIAL_SEARCH_RERANKER_ENDPOINT:http://localhost:8094}
+      model-id: ${MATERIAL_SEARCH_RERANKER_MODEL_ID:Alibaba-NLP/gte-multilingual-reranker-base@8215cf04918ba6f7b6a62bb44238ce2953d8831c}
+      authorization-token: ${MATERIAL_SEARCH_RERANKER_TOKEN:}
+      connect-timeout: ${MATERIAL_SEARCH_RERANKER_CONNECT_TIMEOUT:2s}
+      request-timeout: ${MATERIAL_SEARCH_RERANKER_REQUEST_TIMEOUT:5s}
+      shortlist-size: ${MATERIAL_SEARCH_RERANKER_SHORTLIST_SIZE:5}
+      concurrency: ${MATERIAL_SEARCH_RERANKER_CONCURRENCY:4}
+      ambiguity-margin: ${MATERIAL_SEARCH_RERANKER_AMBIGUITY_MARGIN:0.01}
+      circuit-window-size: ${MATERIAL_SEARCH_RERANKER_CIRCUIT_WINDOW_SIZE:20}
+      circuit-minimum-calls: ${MATERIAL_SEARCH_RERANKER_CIRCUIT_MINIMUM_CALLS:10}
+      circuit-failure-rate-threshold: ${MATERIAL_SEARCH_RERANKER_CIRCUIT_FAILURE_RATE:0.5}
+      circuit-open-duration: ${MATERIAL_SEARCH_RERANKER_CIRCUIT_OPEN_DURATION:30s}
+      circuit-half-open-calls: ${MATERIAL_SEARCH_RERANKER_CIRCUIT_HALF_OPEN_CALLS:3}
     indexer:
       enabled: ${MATERIAL_SEARCH_INDEXER_ENABLED:false}
       bootstrap-servers: ${MATERIAL_SEARCH_KAFKA_BOOTSTRAP:localhost:9092}
@@ -133,6 +161,7 @@ material-matching:
       page-size: 500
   cdc:
     normalizer:
+      enabled: ${MATERIAL_CDC_NORMALIZER_ENABLED:true}
       sources:
         eb99-gr1:
           database: EB99_GR1

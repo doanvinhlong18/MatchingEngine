@@ -11,20 +11,25 @@ public class QueryFeatures {
     private final String lexicalKey;
     private final String retrievalText;
     private final List<String> tokens;
-    private final Map<String, String> attributes;
+    private final MaterialAttributes attributes;
 
     public QueryFeatures(String originalText, String semanticText, String lexicalKey, List<String> tokens, Map<String, String> attributes) {
-        this(originalText, semanticText, lexicalKey, semanticText, tokens, attributes);
+        this(originalText, semanticText, lexicalKey, semanticText, tokens, MaterialAttributes.empty());
     }
 
     public QueryFeatures(String originalText, String semanticText, String lexicalKey, String retrievalText,
         List<String> tokens, Map<String, String> attributes) {
+        this(originalText, semanticText, lexicalKey, retrievalText, tokens, MaterialAttributes.empty());
+    }
+
+    public QueryFeatures(String originalText, String semanticText, String lexicalKey, String retrievalText,
+        List<String> tokens, MaterialAttributes attributes) {
         this.originalText = originalText;
         this.semanticText = semanticText;
         this.lexicalKey = lexicalKey;
         this.retrievalText = retrievalText;
         this.tokens = tokens;
-        this.attributes = attributes;
+        this.attributes = attributes == null ? MaterialAttributes.empty() : attributes;
     }
 
     public String getOriginalText() {
@@ -45,7 +50,7 @@ public class QueryFeatures {
         return tokens;
     }
 
-    public Map<String, String> getAttributes() {
+    public MaterialAttributes getAttributes() {
         return attributes;
     }
 }

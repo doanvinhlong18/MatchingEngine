@@ -6,6 +6,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.util.concurrent.TimeUnit;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import vn.softdreams.materialmatchingservice.cdc.DlqMessageV1;
@@ -21,7 +22,8 @@ public class MaterialSearchIndexerPublisher {
     private final MaterialSearchProperties properties;
     private final MeterRegistry meterRegistry;
 
-    public MaterialSearchIndexerPublisher(KafkaProducer<String, String> producer, ObjectMapper objectMapper,
+    public MaterialSearchIndexerPublisher(
+        @Qualifier("materialSearchKafkaProducer") KafkaProducer<String, String> producer, ObjectMapper objectMapper,
         MaterialSearchProperties properties, MeterRegistry meterRegistry) {
         this.producer = producer;
         this.objectMapper = objectMapper;
