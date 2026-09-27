@@ -122,6 +122,24 @@ class CdcChangeMapperTest {
         assertThat(result).extracting(r -> r.getEvent().getReason()).containsExactly("ALIAS_REMOVED", "ALIAS_UPSERTED");
     }
 
+    @Test
+    void convertsSqlServerUuidOrderBeforePublishingDirtyEvent() throws Exception {
+        UUID databaseMaterialId = UUID.fromString("67452301-ab89-efcd-8123-456789abcdef");
+        UUID databaseCompanyId = UUID.fromString("45adcdbe-f875-ac45-96f1-be2877445642");
+
+        List<NormalizedKafkaRecord> result = mapper.map(record(
+            CdcTable.MATERIAL_GOODS,
+            105L,
+            "c",
+            null,
+            row("ID", databaseMaterialId, "CompanyID", databaseCompanyId)
+        ));
+
+        assertThat(result).extracting(NormalizedKafkaRecord::getKey).containsExactly(
+            "eb99-gr1|becdad45-75f8-45ac-96f1-be2877445642|01234567-89ab-cdef-8123-456789abcdef"
+        );
+    }
+
     private CdcNormalizerProperties properties() {
         CdcNormalizerProperties value = new CdcNormalizerProperties();
         CdcNormalizerProperties.Source source = new CdcNormalizerProperties.Source();

@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -34,9 +35,15 @@ import vn.softdreams.materialmatchingservice.retrieval.CandidateUnionService;
 import vn.softdreams.materialmatchingservice.config.multirouting.MaterialMatchingDataSourceContextHolder;
 import vn.softdreams.materialmatchingservice.search.HybridMaterialCandidate;
 import vn.softdreams.materialmatchingservice.search.HybridMaterialSearchService;
+import vn.softdreams.materialmatchingservice.search.CdcSourceRegistry;
 import vn.softdreams.materialmatchingservice.search.MaterialSearchDocument;
 import vn.softdreams.materialmatchingservice.search.MaterialSearchProperties;
 import vn.softdreams.materialmatchingservice.search.MaterialSearchUnit;
+import vn.softdreams.materialmatchingservice.search.evaluation.OnlineEvaluationAssignment;
+import vn.softdreams.materialmatchingservice.search.evaluation.OnlineEvaluationCandidate;
+import vn.softdreams.materialmatchingservice.search.evaluation.OnlineEvaluationExposure;
+import vn.softdreams.materialmatchingservice.search.evaluation.OnlineEvaluationService;
+import vn.softdreams.materialmatchingservice.search.evaluation.OnlineEvaluationVariant;
 
 /**
  * Phase 1: {@link #match} now runs real lexical retrieval (Exact/TokenSet/Fuzzy, muc 12.2-12.4)
@@ -71,29 +78,82 @@ public class MaterialMatchingGrpcServiceImpl extends MaterialMatchingServiceGrpc
     @Autowired(required = false)
     private HybridMaterialSearchService hybridSearchService;
 
+    @Autowired
+    private CdcSourceRegistry sourceRegistry;
+
+    @Autowired
+    private OnlineEvaluationService onlineEvaluationService;
+
     @Override
     public void match(MatchRequest request, StreamObserver<MatchResponse> responseObserver) {
         Instant start = Instant.now();
-        log.info("[gRPC<-mono] match | companyId={} count={}", request.getCompanyId(), request.getDescriptionsCount());
+        log.info("[gRPC<-mono] match | count={}", request.getDescriptionsCount());
         try {
             UUID companyId = request.getCompanyId().isEmpty() ? null : UUID.fromString(request.getCompanyId());
+            String sourceId = sourceRegistry.findByRoutingKey(MaterialMatchingDataSourceContextHolder.get())
+                .map(CdcSourceRegistry.Source::getSourceId).orElse(null);
+            OnlineEvaluationAssignment assignment = onlineEvaluationService.assign(sourceId, request.getCompanyId(),
+                request.getExperimentKey());
+            boolean evaluationReady = !assignment.isEligible() ||
+                isHybridReadyForEvaluation();
+            if (!evaluationReady) {
+                assignment = OnlineEvaluationAssignment.ineligible();
+                log.warn("Online evaluation is enabled but hybrid read alias is not READY; request is not assigned");
+            }
             List<QueryFeatures> features = new ArrayList<>(request.getDescriptionsCount());
             for (String description : request.getDescriptionsList()) {
                 features.add(description == null || description.isEmpty() ? null : queryProcessor.process(description, companyId));
             }
-            List<List<HybridMaterialCandidate>> hybrid = tryHybrid(companyId, features);
-            boolean useHybrid = searchProperties.getMode() == MaterialSearchProperties.Mode.HYBRID && hybrid != null;
-            List<MaterialGoodsCandidateRow> pool = useHybrid ? Collections.emptyList() :
+            boolean globalHybridAttempt = !assignment.isEligible() && searchProperties.getMode() != MaterialSearchProperties.Mode.LEGACY;
+            HybridAttempt hybridAttempt = tryHybrid(companyId, features, assignment.isTreatment() || globalHybridAttempt);
+            boolean serveHybridWhenAvailable = hybridAttempt.candidates != null && (assignment.isTreatment() ||
+                (!assignment.isEligible() && searchProperties.getMode() == MaterialSearchProperties.Mode.HYBRID));
+            long emptyHybridQueries = 0L;
+            if (serveHybridWhenAvailable) {
+                for (int i = 0; i < features.size(); i++) {
+                    if (features.get(i) != null && hybridAttempt.candidates.get(i).isEmpty()) {
+                        emptyHybridQueries++;
+                    }
+                }
+            }
+            if (emptyHybridQueries > 0L) {
+                log.warn("Hybrid returned no candidates for {} query(s); falling back only those queries to legacy",
+                    emptyHybridQueries);
+            }
+            boolean needsLegacyPool = !serveHybridWhenAvailable || emptyHybridQueries > 0L;
+            List<MaterialGoodsCandidateRow> pool = !needsLegacyPool ? Collections.emptyList() :
                 (companyId != null ? materialGoodsCandidateRepository.findCandidatePool(companyId) : Collections.emptyList());
             MatchResponse.Builder builder = MatchResponse.newBuilder();
+            Map<String, SearchResult> uniqueResults = new LinkedHashMap<>();
             for (int i = 0; i < request.getDescriptionsCount(); i++) {
                 String description = request.getDescriptions(i);
-                InvoiceMatchingResult result = useHybrid
-                    ? matchHybrid(hybrid.get(i))
+                SearchResult existing = uniqueResults.get(description);
+                if (existing != null) {
+                    builder.putResults(description, existing.result);
+                    continue;
+                }
+                boolean rowUsesHybrid = serveHybridWhenAvailable && !hybridAttempt.candidates.get(i).isEmpty();
+                SearchResult searchResult = rowUsesHybrid
+                    ? matchHybrid(hybridAttempt.candidates.get(i))
                     : matchLegacy(features.get(i), pool);
-                builder.putResults(description, result);
-                if (searchProperties.getMode() == MaterialSearchProperties.Mode.SHADOW && hybrid != null && features.get(i) != null) {
-                    logShadow(description, result, hybrid.get(i));
+                if (assignment.isEligible()) {
+                    OnlineEvaluationVariant servedVariant = assignment.isTreatment()
+                        ? (rowUsesHybrid ? OnlineEvaluationVariant.TREATMENT : OnlineEvaluationVariant.TREATMENT_FALLBACK)
+                        : OnlineEvaluationVariant.CONTROL;
+                    String fallbackReason = servedVariant == OnlineEvaluationVariant.TREATMENT_FALLBACK
+                        ? (hybridAttempt.failureReason == null ? "no_candidates" : hybridAttempt.failureReason) : null;
+                    QueryFeatures feature = features.get(i);
+                    OnlineEvaluationExposure exposure = onlineEvaluationService.recordExposure(assignment, servedVariant,
+                        request.getCompanyId(), request.getUserId(), feature == null ? null : feature.getLexicalKey(),
+                        rowUsesHybrid ? "HYBRID" : "LEGACY", searchResult.exactTop1, fallbackReason,
+                        Duration.between(start, Instant.now()).toMillis(), searchResult.candidates);
+                    searchResult = searchResult.withEvaluation(exposure);
+                }
+                uniqueResults.put(description, searchResult);
+                builder.putResults(description, searchResult.result);
+                if (!assignment.isEligible() && searchProperties.getMode() == MaterialSearchProperties.Mode.SHADOW &&
+                    hybridAttempt.candidates != null && features.get(i) != null) {
+                    logShadow(description, searchResult.result, hybridAttempt.candidates.get(i));
                 }
             }
 
@@ -106,9 +166,13 @@ public class MaterialMatchingGrpcServiceImpl extends MaterialMatchingServiceGrpc
         }
     }
 
-    private List<List<HybridMaterialCandidate>> tryHybrid(UUID companyId, List<QueryFeatures> features) {
-        if (searchProperties.getMode() == MaterialSearchProperties.Mode.LEGACY || hybridSearchService == null || companyId == null) {
-            return null;
+    private HybridAttempt tryHybrid(UUID companyId, List<QueryFeatures> features, boolean requested) {
+        if (!requested) { return HybridAttempt.failure("not_requested"); }
+        if (hybridSearchService == null) { return HybridAttempt.failure("service_unavailable"); }
+        if (companyId == null) { return HybridAttempt.failure("missing_company"); }
+        if (features.isEmpty()) { return HybridAttempt.failure("empty_request"); }
+        if (features.stream().allMatch(feature -> feature == null)) {
+            return HybridAttempt.failure("empty_query");
         }
         List<QueryFeatures> searchable = new ArrayList<>(features.size());
         for (QueryFeatures feature : features) {
@@ -117,26 +181,33 @@ public class MaterialMatchingGrpcServiceImpl extends MaterialMatchingServiceGrpc
         try {
             List<List<HybridMaterialCandidate>> result = hybridSearchService.search(companyId,
                 MaterialMatchingDataSourceContextHolder.get(), searchable);
-            for (int i = 0; i < features.size(); i++) {
-                if (features.get(i) != null && result.get(i).isEmpty()) {
-                    log.warn("Hybrid tenant coverage is empty; falling back the full request to legacy");
-                    return null;
-                }
-            }
-            return result;
+            return HybridAttempt.success(result);
+        } catch (HybridMaterialSearchService.SearchUnavailableException error) {
+            log.warn("Hybrid search is not ready; falling back the full request to legacy: {}", error.getMessage());
+            return HybridAttempt.failure("index_not_ready");
         } catch (RuntimeException error) {
             log.warn("Hybrid search unavailable; falling back the full request to legacy: {}", error.getMessage());
-            return null;
+            return HybridAttempt.failure("hybrid_error");
         }
     }
 
-    private InvoiceMatchingResult matchLegacy(QueryFeatures features, List<MaterialGoodsCandidateRow> pool) {
+    private boolean isHybridReadyForEvaluation() {
+        if (hybridSearchService == null) { return false; }
+        try {
+            return hybridSearchService.isReady();
+        } catch (RuntimeException error) {
+            log.warn("Cannot check hybrid readiness for online evaluation: {}", error.getMessage());
+            return false;
+        }
+    }
+
+    private SearchResult matchLegacy(QueryFeatures features, List<MaterialGoodsCandidateRow> pool) {
         if (features == null || pool.isEmpty()) {
-            return UNMATCHED;
+            return SearchResult.unmatched();
         }
         List<Candidate> candidates = candidateUnionService.union(features, pool);
         if (candidates.isEmpty()) {
-            return UNMATCHED;
+            return SearchResult.unmatched();
         }
 
         Candidate top1 = candidates.get(0);
@@ -149,17 +220,31 @@ public class MaterialMatchingGrpcServiceImpl extends MaterialMatchingServiceGrpc
         for (int i = 1; i < candidates.size(); i++) {
             resultBuilder.addCandidates(toMatchedMaterialGoods(candidates.get(i), rowsByMaterialId));
         }
-        return resultBuilder.build();
+        List<OnlineEvaluationCandidate> evaluationCandidates = new ArrayList<>(candidates.size());
+        for (int i = 0; i < candidates.size(); i++) {
+            Candidate candidate = candidates.get(i);
+            evaluationCandidates.add(new OnlineEvaluationCandidate(candidate.getMaterialGoodsId().toString(), i + 1,
+                candidate.getSource() == Candidate.Source.EXACT, candidate.getScore(), null, null, null, null,
+                candidate.getScore()));
+        }
+        return new SearchResult(resultBuilder.build(), top1.getSource() == Candidate.Source.EXACT, evaluationCandidates);
     }
 
-    private InvoiceMatchingResult matchHybrid(List<HybridMaterialCandidate> candidates) {
-        if (candidates == null || candidates.isEmpty()) { return UNMATCHED; }
+    private SearchResult matchHybrid(List<HybridMaterialCandidate> candidates) {
+        if (candidates == null || candidates.isEmpty()) { return SearchResult.unmatched(); }
         InvoiceMatchingResult.Builder result = InvoiceMatchingResult.newBuilder()
             .setStatus("SUGGESTED")
             .setConfidence(candidates.get(0).getScore())
             .setMatched(toMatchedMaterialGoods(candidates.get(0)));
         for (int i = 1; i < candidates.size(); i++) { result.addCandidates(toMatchedMaterialGoods(candidates.get(i))); }
-        return result.build();
+        List<OnlineEvaluationCandidate> evaluationCandidates = new ArrayList<>(candidates.size());
+        for (int i = 0; i < candidates.size(); i++) {
+            HybridMaterialCandidate candidate = candidates.get(i);
+            evaluationCandidates.add(new OnlineEvaluationCandidate(candidate.getDocument().getMaterialGoodsId(), i + 1,
+                candidate.isExact(), candidate.getLexicalScore(), candidate.getSemanticScore(), candidate.getRrfScore(),
+                candidate.getAttributePenalty(), candidate.getRerankerScore(), candidate.getScore()));
+        }
+        return new SearchResult(result.build(), candidates.get(0).isExact(), evaluationCandidates);
     }
 
     private MatchedMaterialGoods toMatchedMaterialGoods(HybridMaterialCandidate candidate) {
@@ -195,8 +280,8 @@ public class MaterialMatchingGrpcServiceImpl extends MaterialMatchingServiceGrpc
         String legacyId = legacy.hasMatched() && legacy.getMatched().getRowsCount() > 0
             ? legacy.getMatched().getRows(0).getMaterialGoodsId() : "";
         String hybridId = hybrid.isEmpty() ? "" : hybrid.get(0).getDocument().getMaterialGoodsId();
-        log.info("[hybrid-shadow] sameTop1={} inputHash={} legacy={} hybrid={}", legacyId.equals(hybridId),
-            Integer.toHexString(description.hashCode()), legacyId, hybridId);
+        log.info("[hybrid-shadow] sameTop1={} inputHash={}", legacyId.equals(hybridId),
+            Integer.toHexString(description.hashCode()));
     }
 
     private static String value(String value) { return value == null ? "" : value; }
@@ -233,11 +318,15 @@ public class MaterialMatchingGrpcServiceImpl extends MaterialMatchingServiceGrpc
     public void submitFeedback(MappingFeedbackRequest request, StreamObserver<MappingFeedbackResponse> responseObserver) {
         Instant start = Instant.now();
         log.info(
-            "[gRPC<-mono] submitFeedback | companyId={} invoiceId={} externalItemId={}",
-            request.getCompanyId(),
-            request.getInvoiceId(),
-            request.getExternalItemId()
+            "[gRPC<-mono] submitFeedback | evaluation={}",
+            !request.getEvaluationExposureId().isEmpty()
         );
+        boolean evaluationLogged = false;
+        try {
+            evaluationLogged = onlineEvaluationService.recordFeedback(request);
+        } catch (RuntimeException error) {
+            log.error("Online evaluation feedback logging failed; history persistence will still be attempted", error);
+        }
         try {
             String selectedId = request.getSelectedMaterialGoodsId();
             List<String> presentedCandidates = request.getPresentedCandidatesList();
@@ -254,11 +343,10 @@ public class MaterialMatchingGrpcServiceImpl extends MaterialMatchingServiceGrpc
             // rankIndex < 0 (khong thay trong presentedCandidates) -> selectedRank null: hoac user
             // tu tim/nhap tay ngoai danh sach goi y, hoac caller chua truyen presentedCandidates
             // (Luong 1/2 hien tai chua lam viec nay o BE/dbtservice - Phase 1 chi chuan bi san cho
-            // khi co du lieu that). wasAutoMatched = wasTop1 vi Phase 1 chua co tang AUTO_MATCHED
-            // rieng (muc 3.3: ca AUTO_MATCHED lan SUGGESTED deu pre-fill Top-1 nhu nhau).
+            // khi co du lieu that). Giu Top-1 khong co nghia la he thong auto-map.
             history.setSelectedRank(rankIndex >= 0 ? rankIndex + 1 : null);
             history.setWasTop1(rankIndex == 0);
-            history.setWasAutoMatched(rankIndex == 0);
+            history.setWasAutoMatched(false);
             history.setCreatedDate(LocalDateTime.now());
             mappingHistoryRepository.save(history);
 
@@ -266,6 +354,13 @@ public class MaterialMatchingGrpcServiceImpl extends MaterialMatchingServiceGrpc
             responseObserver.onNext(MappingFeedbackResponse.newBuilder().setSuccess(true).build());
             responseObserver.onCompleted();
         } catch (Exception e) {
+            if (evaluationLogged) {
+                onlineEvaluationService.recordHistoryFailure();
+                log.error("Mapping history persistence failed after evaluation event was recorded", e);
+                responseObserver.onNext(MappingFeedbackResponse.newBuilder().setSuccess(true).build());
+                responseObserver.onCompleted();
+                return;
+            }
             log.error("[gRPC FAIL] submitFeedback | {}ms | error={}", Duration.between(start, Instant.now()).toMillis(), e.getMessage(), e);
             responseObserver.onError(e);
         }
@@ -273,5 +368,46 @@ public class MaterialMatchingGrpcServiceImpl extends MaterialMatchingServiceGrpc
 
     private String emptyToNull(String value) {
         return value == null || value.isEmpty() ? null : value;
+    }
+
+    private static class HybridAttempt {
+        private final List<List<HybridMaterialCandidate>> candidates;
+        private final String failureReason;
+
+        private HybridAttempt(List<List<HybridMaterialCandidate>> candidates, String failureReason) {
+            this.candidates = candidates;
+            this.failureReason = failureReason;
+        }
+
+        private static HybridAttempt success(List<List<HybridMaterialCandidate>> candidates) {
+            return new HybridAttempt(candidates, null);
+        }
+
+        private static HybridAttempt failure(String reason) { return new HybridAttempt(null, reason); }
+    }
+
+    private static class SearchResult {
+        private final InvoiceMatchingResult result;
+        private final boolean exactTop1;
+        private final List<OnlineEvaluationCandidate> candidates;
+
+        private SearchResult(InvoiceMatchingResult result, boolean exactTop1,
+            List<OnlineEvaluationCandidate> candidates) {
+            this.result = result;
+            this.exactTop1 = exactTop1;
+            this.candidates = candidates;
+        }
+
+        private static SearchResult unmatched() {
+            return new SearchResult(UNMATCHED, false, Collections.emptyList());
+        }
+
+        private SearchResult withEvaluation(OnlineEvaluationExposure exposure) {
+            InvoiceMatchingResult evaluated = result.toBuilder()
+                .setEvaluationExposureId(exposure.getExposureId())
+                .setEvaluationRequired(exposure.isEvaluationRequired())
+                .build();
+            return new SearchResult(evaluated, exactTop1, candidates);
+        }
     }
 }

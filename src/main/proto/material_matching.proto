@@ -22,6 +22,7 @@ message MatchRequest {
     string          company_id    = 2; // UUID
     string          user_id       = 3;
     string          source_system = 4;
+    string          experiment_key = 5; // stable UUID/key cua invoice hoac draft cho online evaluation
 }
 
 // Mot dong ket qua = 1 don vi tinh cua 1 MaterialGoods da match - cac field material_goods_*
@@ -54,6 +55,8 @@ message InvoiceMatchingResult {
     double                          confidence = 2;
     MatchedMaterialGoods            matched    = 3; // co mat khi status != UNMATCHED (muc 3.2/3.3)
     repeated MatchedMaterialGoods   candidates = 4; // Top-K vat tu khac co the la ung vien (muc 3.2)
+    string                          evaluation_exposure_id = 5;
+    bool                            evaluation_required = 6;
 }
 
 message MatchResponse {
@@ -68,6 +71,15 @@ message MappingFeedbackRequest {
     string          raw_input                  = 5;
     string          selected_material_goods_id = 6; // UUID
     repeated string presented_candidates       = 7; // UUID list, cac candidate da hien thi cho user chon
+    string          evaluation_exposure_id      = 8;
+    string          feedback_event_id            = 9; // stable theo invoice/item/save version
+    Top1Rating      top1_rating                  = 10;
+}
+
+enum Top1Rating {
+    TOP1_RATING_UNSPECIFIED = 0;
+    CORRECT = 1;
+    INCORRECT = 2;
 }
 
 message MappingFeedbackResponse {

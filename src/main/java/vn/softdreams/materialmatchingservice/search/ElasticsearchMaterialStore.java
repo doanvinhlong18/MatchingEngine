@@ -173,7 +173,7 @@ public class ElasticsearchMaterialStore {
 
     public long countActive() {
         ObjectNode body = objectMapper.createObjectNode();
-        body.set("query", objectMapper.createObjectNode().putObject("term").putObject("isActive").put("value", true));
+        body.putObject("query").putObject("term").putObject("isActive").put("value", true);
         Request request = new Request("POST", "/" + properties.getPhysicalIndex() + "/_count");
         request.setEntity(jsonEntity(body.toString()));
         return parse(perform(request, "count")).path("count").asLong();

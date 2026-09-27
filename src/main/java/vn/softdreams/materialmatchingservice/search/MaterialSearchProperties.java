@@ -1,6 +1,8 @@
 package vn.softdreams.materialmatchingservice.search;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "material-matching.search")
@@ -24,6 +26,7 @@ public class MaterialSearchProperties {
     private final Reranker reranker = new Reranker();
     private final Indexer indexer = new Indexer();
     private final Reindex reindex = new Reindex();
+    private final OnlineEvaluation onlineEvaluation = new OnlineEvaluation();
 
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
@@ -54,6 +57,52 @@ public class MaterialSearchProperties {
     public Reranker getReranker() { return reranker; }
     public Indexer getIndexer() { return indexer; }
     public Reindex getReindex() { return reindex; }
+    public OnlineEvaluation getOnlineEvaluation() { return onlineEvaluation; }
+
+    public static class OnlineEvaluation {
+        private boolean enabled;
+        private boolean killSwitch;
+        private String experimentId = "semantic-online-v1";
+        private List<String> companyAllowlist = new ArrayList<>();
+        private int treatmentPercent = 50;
+        private String hashSalt = "semantic-online-v1";
+        private String hashKey;
+        private String logDirectory = "logs";
+        private int retentionDays = 30;
+        private String maxFileSize = "100MB";
+        private String totalSizeCap = "3GB";
+        private String attributeRuleVersion = "v1";
+        private long exposureCacheMaximumSize = 1_000_000L;
+
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public boolean isKillSwitch() { return killSwitch; }
+        public void setKillSwitch(boolean killSwitch) { this.killSwitch = killSwitch; }
+        public String getExperimentId() { return experimentId; }
+        public void setExperimentId(String experimentId) { this.experimentId = experimentId; }
+        public List<String> getCompanyAllowlist() { return companyAllowlist; }
+        public void setCompanyAllowlist(List<String> companyAllowlist) {
+            this.companyAllowlist = companyAllowlist == null ? new ArrayList<>() : companyAllowlist;
+        }
+        public int getTreatmentPercent() { return treatmentPercent; }
+        public void setTreatmentPercent(int treatmentPercent) { this.treatmentPercent = treatmentPercent; }
+        public String getHashSalt() { return hashSalt; }
+        public void setHashSalt(String hashSalt) { this.hashSalt = hashSalt; }
+        public String getHashKey() { return hashKey; }
+        public void setHashKey(String hashKey) { this.hashKey = hashKey; }
+        public String getLogDirectory() { return logDirectory; }
+        public void setLogDirectory(String logDirectory) { this.logDirectory = logDirectory; }
+        public int getRetentionDays() { return retentionDays; }
+        public void setRetentionDays(int retentionDays) { this.retentionDays = retentionDays; }
+        public String getMaxFileSize() { return maxFileSize; }
+        public void setMaxFileSize(String maxFileSize) { this.maxFileSize = maxFileSize; }
+        public String getTotalSizeCap() { return totalSizeCap; }
+        public void setTotalSizeCap(String totalSizeCap) { this.totalSizeCap = totalSizeCap; }
+        public String getAttributeRuleVersion() { return attributeRuleVersion; }
+        public void setAttributeRuleVersion(String attributeRuleVersion) { this.attributeRuleVersion = attributeRuleVersion; }
+        public long getExposureCacheMaximumSize() { return exposureCacheMaximumSize; }
+        public void setExposureCacheMaximumSize(long value) { this.exposureCacheMaximumSize = value; }
+    }
 
     public static class Embedding {
         private boolean enabled;

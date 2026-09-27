@@ -71,6 +71,10 @@ public class HybridMaterialSearchService {
         return results;
     }
 
+    public boolean isReady() {
+        return store.isReadAliasReady();
+    }
+
     private List<float[]> queryVectors(List<QueryFeatures> features) {
         EmbeddingProvider provider = embeddingProvider.getIfAvailable();
         if (provider == null) {
@@ -78,7 +82,7 @@ public class HybridMaterialSearchService {
             return null;
         }
         List<String> texts = new ArrayList<>(features.size());
-        for (QueryFeatures feature : features) { texts.add(feature.getRetrievalText()); }
+        for (QueryFeatures feature : features) { texts.add(feature.getSemanticText()); }
         try { return provider.embedQueries(texts); }
         catch (RuntimeException error) {
             meterRegistry.counter("material_matching.search.fallback", "reason", "embedding_error").increment();
@@ -110,7 +114,8 @@ public class HybridMaterialSearchService {
                 equals(query.getLexicalKey(), document.getNormalizedName());
             double rrf = value.rrf / maximumRrf;
             double tie = legacyScores.getOrDefault(UUID.fromString(document.getMaterialGoodsId()), 0d);
-            ranked.add(new HybridMaterialCandidate(document, exact ? 1d : Math.min(0.999d, rrf), exact, tie));
+            ranked.add(new HybridMaterialCandidate(document, exact ? 1d : Math.min(0.999d, rrf), exact, tie,
+                exact ? 1d : Math.min(0.999d, rrf), 0d, value.lexicalScore, value.semanticScore));
         }
         ranked.sort(Comparator.comparing(HybridMaterialCandidate::isExact).reversed()
             .thenComparing(Comparator.comparingDouble(HybridMaterialCandidate::getScore).reversed())
@@ -210,7 +215,7 @@ public class HybridMaterialSearchService {
                 if (!Double.isFinite(score)) { valid = false; break; }
                 HybridMaterialCandidate candidate = shortlist.get(j);
                 reranked.add(candidate.isExact() ? candidate :
-                    candidate.withRerankerScore(clamp(score - candidate.getAttributePenalty())));
+                    candidate.withRerankerScore(clamp(score - candidate.getAttributePenalty()), score));
             }
             if (!valid) {
                 meterRegistry.counter("material_matching.reranker.fallback", "reason", "non_finite_score").increment();
@@ -255,8 +260,16 @@ public class HybridMaterialSearchService {
             String id = hit.getDocument().getMaterialGoodsId();
             Accumulator accumulator = union.computeIfAbsent(id, ignored -> new Accumulator(hit.getDocument()));
             accumulator.rrf += 1d / (properties.getRrfK() + hit.getRank());
-            if (lexical) { accumulator.lexicalScore = Math.max(accumulator.lexicalScore, hit.getScore()); }
+            if (lexical) {
+                accumulator.lexicalScore = maximum(accumulator.lexicalScore, hit.getScore());
+            } else {
+                accumulator.semanticScore = maximum(accumulator.semanticScore, hit.getScore());
+            }
         }
+    }
+
+    private static Double maximum(Double current, double candidate) {
+        return current == null ? candidate : Math.max(current, candidate);
     }
 
     private static boolean equals(String left, String right) { return left != null && right != null && left.equalsIgnoreCase(right); }
@@ -265,7 +278,8 @@ public class HybridMaterialSearchService {
     private static class Accumulator {
         private final MaterialSearchDocument document;
         private double rrf;
-        private double lexicalScore;
+        private Double lexicalScore;
+        private Double semanticScore;
         Accumulator(MaterialSearchDocument document) { this.document = document; }
     }
 

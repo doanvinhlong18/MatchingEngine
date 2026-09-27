@@ -52,6 +52,25 @@ class HybridMaterialSearchServiceTest {
     }
 
     @Test
+    void embedsSemanticTextInsteadOfUnaccentedRetrievalText() {
+        MaterialSearchProperties properties = properties(false, false);
+        ElasticsearchMaterialStore store = store(branches(document("But chi go", "MG-1")));
+        AtomicReference<List<String>> captured = new AtomicReference<>();
+        EmbeddingProvider embedding = mock(EmbeddingProvider.class);
+        when(embedding.embedQueries(anyList())).thenAnswer(invocation -> {
+            captured.set(invocation.getArgument(0));
+            return Collections.singletonList(new float[] { 1f });
+        });
+        QueryFeatures query = new QueryFeatures("B\u00fat ch\u00ec g\u1ed7", "B\u00fat ch\u00ec g\u1ed7", "BUT CHI GO",
+            "but chi go", Arrays.asList("but", "chi", "go"), extractor.extract("B\u00fat ch\u00ec g\u1ed7"));
+
+        service(properties, store, embedding, null)
+            .search(COMPANY_ID, "test", Collections.singletonList(query));
+
+        assertThat(captured.get()).containsExactly("B\u00fat ch\u00ec g\u1ed7");
+    }
+
+    @Test
     void softPenaltyCanReorderCandidatesWithoutRemovingThem() {
         MaterialSearchProperties properties = properties(true, false);
         MaterialSearchDocument mismatch = document("But kim 12 cai", "MG-1");
@@ -146,7 +165,13 @@ class HybridMaterialSearchServiceTest {
 
     private HybridMaterialSearchService service(MaterialSearchProperties properties, ElasticsearchMaterialStore store,
         RerankerClient reranker) {
+        return service(properties, store, null, reranker);
+    }
+
+    private HybridMaterialSearchService service(MaterialSearchProperties properties, ElasticsearchMaterialStore store,
+        EmbeddingProvider embedding, RerankerClient reranker) {
         StaticListableBeanFactory factory = new StaticListableBeanFactory();
+        if (embedding != null) { factory.addBean("embedding", embedding); }
         if (reranker != null) { factory.addBean("reranker", reranker); }
         return new HybridMaterialSearchService(properties, registry(), store,
             factory.getBeanProvider(EmbeddingProvider.class), factory.getBeanProvider(RerankerClient.class),

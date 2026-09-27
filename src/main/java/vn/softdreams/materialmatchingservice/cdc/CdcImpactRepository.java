@@ -15,6 +15,7 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import vn.softdreams.materialmatchingservice.config.multirouting.MaterialMatchingDataSourceContextHolder;
+import vn.softdreams.materialmatchingservice.util.SqlServerUuidCodec;
 
 @Repository
 public class CdcImpactRepository {
@@ -32,7 +33,10 @@ public class CdcImpactRepository {
         }
         return timed(routingKey, "material_company", () -> withRouting(routingKey, () -> {
             String sql = "SELECT ID, CompanyID FROM MaterialGoods WHERE ID IN (:ids)";
-            MapSqlParameterSource parameters = new MapSqlParameterSource("ids", materialGoodsIds);
+            List<UUID> databaseIds = materialGoodsIds.stream()
+                .map(SqlServerUuidCodec::toDatabaseUuid)
+                .collect(java.util.stream.Collectors.toList());
+            MapSqlParameterSource parameters = new MapSqlParameterSource("ids", databaseIds);
             Map<UUID, UUID> result = new LinkedHashMap<>();
             List<ImpactTarget> rows = jdbcTemplate.query(
                 sql,
@@ -60,11 +64,11 @@ public class CdcImpactRepository {
                 "WHERE mgu.MaterialGoodsID = mg.ID AND mgu.UnitID = :unitId)) "
             );
             MapSqlParameterSource parameters = new MapSqlParameterSource()
-                .addValue("unitId", unitId)
+                .addValue("unitId", SqlServerUuidCodec.toDatabaseUuid(unitId))
                 .addValue("pageSize", pageSize);
             if (lastMaterialGoodsId != null) {
                 sql.append("AND mg.ID > :lastId ");
-                parameters.addValue("lastId", lastMaterialGoodsId);
+                parameters.addValue("lastId", SqlServerUuidCodec.toDatabaseUuid(lastMaterialGoodsId));
             }
             sql.append("ORDER BY mg.ID OFFSET 0 ROWS FETCH NEXT :pageSize ROWS ONLY");
             return jdbcTemplate.query(
@@ -107,10 +111,8 @@ public class CdcImpactRepository {
         if (value == null) {
             throw new SQLException("Required UUID column is null: " + column);
         }
-        if (value instanceof UUID) {
-            return (UUID) value;
-        }
-        return UUID.fromString(value.toString());
+        UUID databaseUuid = value instanceof UUID ? (UUID) value : UUID.fromString(value.toString());
+        return SqlServerUuidCodec.toApplicationUuid(databaseUuid);
     }
 
     @FunctionalInterface

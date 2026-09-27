@@ -40,6 +40,14 @@ class MaterialAttributeValidatorTest {
         assertThat(result.getPenalty()).isEqualTo(0.08d);
     }
 
+    @Test
+    void rejectsSharpenerForPencilQuery() {
+        AttributeValidationResult result = validator.validate(query("But chi"), document("Got but chi Deli katuri"));
+
+        assertThat(result.isHardRejected()).isTrue();
+        assertThat(result.getHardConflicts()).contains("product_family");
+    }
+
     private QueryFeatures query(String text) {
         return new QueryFeatures(text, text, text, text, Collections.emptyList(), extractor.extract(text));
     }

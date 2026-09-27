@@ -113,9 +113,9 @@ grpc:
 material-matching:
   search:
     enabled: ${MATERIAL_SEARCH_ENABLED:true}
-    mode: ${MATERIAL_SEARCH_MODE:LEGACY}
+    mode: ${MATERIAL_SEARCH_MODE:HYBRID}
     endpoint: ${MATERIAL_SEARCH_ENDPOINT:http://localhost:9200}
-    physical-index: ${MATERIAL_SEARCH_PHYSICAL_INDEX:material-goods-v1-000001}
+    physical-index: ${MATERIAL_SEARCH_PHYSICAL_INDEX:material-goods-v1-000002}
     read-alias: material-goods-read-v1
     write-alias: material-goods-write-v1
     embedding:
@@ -151,7 +151,7 @@ material-matching:
       circuit-open-duration: ${MATERIAL_SEARCH_RERANKER_CIRCUIT_OPEN_DURATION:30s}
       circuit-half-open-calls: ${MATERIAL_SEARCH_RERANKER_CIRCUIT_HALF_OPEN_CALLS:3}
     indexer:
-      enabled: ${MATERIAL_SEARCH_INDEXER_ENABLED:false}
+      enabled: ${MATERIAL_SEARCH_INDEXER_ENABLED:true}
       bootstrap-servers: ${MATERIAL_SEARCH_KAFKA_BOOTSTRAP:localhost:9092}
       concurrency: ${MATERIAL_SEARCH_INDEXER_CONCURRENCY:6}
       retry-concurrency: ${MATERIAL_SEARCH_RETRY_CONCURRENCY:3}

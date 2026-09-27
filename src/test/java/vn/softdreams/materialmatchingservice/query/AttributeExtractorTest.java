@@ -63,6 +63,14 @@ class AttributeExtractorTest {
     }
 
     @Test
+    void distinguishesPencilFromPencilSharpener() {
+        assertThat(extractor.extract("But chi go Deli C085").getProductFamilies())
+            .containsExactly(MaterialAttributes.ProductFamily.PENCIL);
+        assertThat(extractor.extract("Got but chi Deli katuri").getProductFamilies())
+            .containsExactly(MaterialAttributes.ProductFamily.SHARPENER);
+    }
+
+    @Test
     void missingTextProducesNoAttributes() {
         assertThat(extractor.extract(null).isEmpty()).isTrue();
         assertThat(extractor.extract("   ").isEmpty()).isTrue();

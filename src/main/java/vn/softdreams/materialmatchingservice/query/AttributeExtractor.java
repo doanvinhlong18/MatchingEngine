@@ -112,9 +112,11 @@ public class AttributeExtractor {
     }
 
     private void extractFamilies(MaterialAttributes attributes, String text) {
+        boolean sharpener = matches(text, "(?:got(?:\\s+but)?\\s+chi|chuot\\s+but\\s+chi)");
+        if (sharpener) { attributes.addProductFamily(MaterialAttributes.ProductFamily.SHARPENER); }
         if (matches(text, "(?:but|viet)\\s+gel")) { attributes.addProductFamily(MaterialAttributes.ProductFamily.GEL); }
         if (matches(text, "(?:but|viet)\\s+bi")) { attributes.addProductFamily(MaterialAttributes.ProductFamily.BALLPOINT); }
-        if (matches(text, "(?:but|viet)\\s+chi")) { attributes.addProductFamily(MaterialAttributes.ProductFamily.PENCIL); }
+        if (!sharpener && matches(text, "(?:but|viet)\\s+chi")) { attributes.addProductFamily(MaterialAttributes.ProductFamily.PENCIL); }
         if (matches(text, "(?:but|viet)\\s+may")) { attributes.addProductFamily(MaterialAttributes.ProductFamily.FOUNTAIN); }
         if (matches(text, "(?:but|viet)\\s+sap")) { attributes.addProductFamily(MaterialAttributes.ProductFamily.CRAYON); }
         if (matches(text, "(?:but|viet)\\s+(?:long|da quang|highlight)")) { attributes.addProductFamily(MaterialAttributes.ProductFamily.MARKER); }
@@ -127,7 +129,6 @@ public class AttributeExtractor {
         if (matches(text, "(?:bop viet|tui dung but|hop but)")) { attributes.addProductFamily(MaterialAttributes.ProductFamily.PENCIL_CASE); }
         if (matches(text, "giay\\s+(?:in|photo|a[0-9])")) { attributes.addProductFamily(MaterialAttributes.ProductFamily.PAPER); }
         if (matches(text, "(?:ghim giay|kep giay)")) { attributes.addProductFamily(MaterialAttributes.ProductFamily.CLIP); }
-        if (matches(text, "(?:got chi|chuot but chi)")) { attributes.addProductFamily(MaterialAttributes.ProductFamily.SHARPENER); }
         if (matches(text, "thuoc\\s+(?:thang|ke)")) { attributes.addProductFamily(MaterialAttributes.ProductFamily.RULER); }
         if (matches(text, "luoi dao")) { attributes.addProductFamily(MaterialAttributes.ProductFamily.BLADE); }
     }

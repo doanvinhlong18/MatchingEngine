@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+
+    <springProperty scope="context" name="EVAL_LOG_DIR"
+                    source="material-matching.search.online-evaluation.log-directory" defaultValue="logs"/>
+    <springProperty scope="context" name="EVAL_MAX_FILE_SIZE"
+                    source="material-matching.search.online-evaluation.max-file-size" defaultValue="100MB"/>
+    <springProperty scope="context" name="EVAL_RETENTION_DAYS"
+                    source="material-matching.search.online-evaluation.retention-days" defaultValue="30"/>
+    <springProperty scope="context" name="EVAL_TOTAL_SIZE_CAP"
+                    source="material-matching.search.online-evaluation.total-size-cap" defaultValue="3GB"/>
+
+    <appender name="EVALUATION_CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%msg%n</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <appender name="EVALUATION_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${EVAL_LOG_DIR}/material-search-evaluation.jsonl</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${EVAL_LOG_DIR}/material-search-evaluation.%d{yyyy-MM-dd}.%i.jsonl.gz</fileNamePattern>
+            <maxFileSize>${EVAL_MAX_FILE_SIZE}</maxFileSize>
+            <maxHistory>${EVAL_RETENTION_DAYS}</maxHistory>
+            <totalSizeCap>${EVAL_TOTAL_SIZE_CAP}</totalSizeCap>
+        </rollingPolicy>
+        <encoder>
+            <pattern>%msg%n</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <logger name="MATERIAL_SEARCH_EVALUATION" level="INFO" additivity="false">
+        <appender-ref ref="EVALUATION_CONSOLE"/>
+        <appender-ref ref="EVALUATION_FILE"/>
+    </logger>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+</configuration>

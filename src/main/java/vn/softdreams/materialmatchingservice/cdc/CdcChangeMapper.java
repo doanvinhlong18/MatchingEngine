@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.stereotype.Component;
 import vn.softdreams.materialmatchingservice.query.QueryNormalizer;
+import vn.softdreams.materialmatchingservice.util.SqlServerUuidCodec;
 
 @Component
 public class CdcChangeMapper {
@@ -316,7 +317,7 @@ public class CdcChangeMapper {
             throw new PoisonCdcRecordException(field + " must be a UUID string");
         }
         try {
-            return UUID.fromString(value.asText());
+            return SqlServerUuidCodec.toApplicationUuid(UUID.fromString(value.asText()));
         } catch (IllegalArgumentException e) {
             throw new PoisonCdcRecordException("Invalid UUID in " + field, e);
         }

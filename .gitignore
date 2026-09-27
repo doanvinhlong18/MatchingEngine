@@ -35,3 +35,5 @@ build/
 # Local embedding artifacts are reproducibly downloaded by infra/elasticsearch/scripts/download-model.ps1
 models/
 
+# Runtime evaluation JSONL files are collected externally and must not be committed.
+logs/

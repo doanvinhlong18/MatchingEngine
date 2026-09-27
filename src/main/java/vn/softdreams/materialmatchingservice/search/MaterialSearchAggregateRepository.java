@@ -13,6 +13,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import vn.softdreams.materialmatchingservice.config.multirouting.MaterialMatchingDataSourceContextHolder;
 import vn.softdreams.materialmatchingservice.query.QueryNormalizer;
+import vn.softdreams.materialmatchingservice.util.SqlServerUuidCodec;
 
 @Repository
 public class MaterialSearchAggregateRepository {
@@ -60,7 +61,8 @@ public class MaterialSearchAggregateRepository {
             String sql = "SELECT ID, CompanyID FROM MaterialGoods WHERE IsActive = 1 " +
                 (lastId == null ? "" : "AND ID > ? ") +
                 "ORDER BY ID OFFSET 0 ROWS FETCH NEXT ? ROWS ONLY";
-            Object[] args = lastId == null ? new Object[] { pageSize } : new Object[] { lastId, pageSize };
+            Object[] args = lastId == null ? new Object[] { pageSize } :
+                new Object[] { SqlServerUuidCodec.toDatabaseUuid(lastId), pageSize };
             return jdbcTemplate.query(sql, args, (rs, rowNum) -> new MaterialIdentity(readUuid(rs, "ID"), readUuid(rs, "CompanyID")));
         });
     }
@@ -69,7 +71,7 @@ public class MaterialSearchAggregateRepository {
         List<MaterialSearchDocument> rows = jdbcTemplate.query(
             "SELECT ID, CompanyID, MaterialGoodsCode, MaterialGoodsName, MaterialGoodsType, IsActive, " +
             "RepositoryID, ReponsitoryAccount, RevenueAccount, ExpenseAccount FROM MaterialGoods WHERE ID = ?",
-            new Object[] { id },
+            new Object[] { SqlServerUuidCodec.toDatabaseUuid(id) },
             (rs, rowNum) -> {
                 MaterialSearchDocument document = new MaterialSearchDocument();
                 String companyId = nullableUuid(rs, "CompanyID");
@@ -101,7 +103,8 @@ public class MaterialSearchAggregateRepository {
             "UNION ALL " +
             "SELECT u.ID AS UnitID, u.UnitName, mgu.ConvertRate, CAST(0 AS BIT) AS IsMainUnit, mgu.Formula " +
             "FROM MaterialGoodsConvertUnit mgu LEFT JOIN Unit u ON u.ID = mgu.UnitID WHERE mgu.MaterialGoodsID = ?";
-        return jdbcTemplate.query(sql, new Object[] { id, id }, (rs, rowNum) -> {
+        UUID databaseId = SqlServerUuidCodec.toDatabaseUuid(id);
+        return jdbcTemplate.query(sql, new Object[] { databaseId, databaseId }, (rs, rowNum) -> {
             MaterialSearchUnit unit = new MaterialSearchUnit();
             unit.setUnitId(nullableUuid(rs, "UnitID"));
             unit.setUnitName(rs.getString("UnitName"));
@@ -156,14 +159,15 @@ public class MaterialSearchAggregateRepository {
 
     private static UUID readUuid(ResultSet rs, String column) throws SQLException {
         Object value = rs.getObject(column);
-        if (value instanceof UUID) { return (UUID) value; }
-        return UUID.fromString(String.valueOf(value));
+        UUID databaseUuid = value instanceof UUID ? (UUID) value : UUID.fromString(String.valueOf(value));
+        return SqlServerUuidCodec.toApplicationUuid(databaseUuid);
     }
 
     private static String nullableUuid(ResultSet rs, String column) throws SQLException {
         Object value = rs.getObject(column);
         if (value == null) { return null; }
-        return value instanceof UUID ? value.toString() : UUID.fromString(value.toString()).toString();
+        UUID databaseUuid = value instanceof UUID ? (UUID) value : UUID.fromString(value.toString());
+        return SqlServerUuidCodec.toApplicationUuid(databaseUuid).toString();
     }
 
     private static String join(String... values) {

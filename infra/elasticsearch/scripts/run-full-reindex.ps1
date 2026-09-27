@@ -31,8 +31,9 @@ $mode = if ($Execute) { 'EXECUTE and switch read alias after L1' } else { 'DRY R
 if ($PSCmdlet.ShouldProcess($PhysicalIndex, $mode)) {
     Push-Location $repositoryRoot
     try {
+        # Compile first so protobuf-generated gRPC classes are always available after a clean build.
         & mvn -q '-Dspring-boot.run.jvmArguments=-Dspring.devtools.restart.enabled=false' `
-            "-Dspring-boot.run.arguments=$($arguments -join ' ')" spring-boot:run
+            "-Dspring-boot.run.arguments=$($arguments -join ' ')" compile spring-boot:run
         if ($LASTEXITCODE -ne 0) { throw "Full reindex failed with exit code $LASTEXITCODE." }
     } finally { Pop-Location }
 }

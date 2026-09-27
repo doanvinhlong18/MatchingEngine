@@ -129,6 +129,21 @@ jhipster:
     name: 'materialMatchingServiceApp'
 
 material-matching:
+  search:
+    online-evaluation:
+      enabled: ${MATERIAL_SEARCH_EVALUATION_ENABLED:false}
+      kill-switch: ${MATERIAL_SEARCH_EVALUATION_KILL_SWITCH:false}
+      experiment-id: ${MATERIAL_SEARCH_EVALUATION_EXPERIMENT_ID:semantic-online-v1}
+      company-allowlist: ${MATERIAL_SEARCH_EVALUATION_COMPANY_ALLOWLIST:}
+      treatment-percent: ${MATERIAL_SEARCH_EVALUATION_TREATMENT_PERCENT:50}
+      hash-salt: ${MATERIAL_SEARCH_EVALUATION_HASH_SALT:semantic-online-v1}
+      hash-key: ${MATERIAL_SEARCH_EVALUATION_HASH_KEY:}
+      log-directory: ${MATERIAL_SEARCH_EVALUATION_LOG_DIRECTORY:logs}
+      retention-days: ${MATERIAL_SEARCH_EVALUATION_RETENTION_DAYS:30}
+      max-file-size: ${MATERIAL_SEARCH_EVALUATION_MAX_FILE_SIZE:100MB}
+      total-size-cap: ${MATERIAL_SEARCH_EVALUATION_TOTAL_SIZE_CAP:3GB}
+      attribute-rule-version: ${MATERIAL_SEARCH_ATTRIBUTE_RULE_VERSION:v1}
+      exposure-cache-maximum-size: ${MATERIAL_SEARCH_EVALUATION_CACHE_SIZE:1000000}
   cdc:
     normalizer:
       enabled: ${MATERIAL_CDC_NORMALIZER_ENABLED:false}
