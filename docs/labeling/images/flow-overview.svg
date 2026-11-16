@@ -1,0 +1,173 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1660" height="1460" viewBox="0 0 1660 1460" role="img">
+  <title>Label Generation &amp; Verification — Quality First</title>
+  <desc>Proposed offline pipeline. Technical failure is separate from unknown identity; journal covers all transitions.</desc>
+  <rect width="1660" height="1460" fill="#F5F7FC" />
+  <text x="60" y="48" fill="#18243B" font-size="28" font-family="Segoe UI, Arial, sans-serif" font-weight="600">Label Generation &amp; Verification — Quality First</text>
+  <text x="60" y="80" fill="#5B6A83" font-size="17" font-family="Segoe UI, Arial, sans-serif" font-weight="400">Proposed offline pipeline. Technical failure is separate from unknown identity; journal covers all transitions.</text>
+  <defs>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M 0 1 L 10 6 L 0 11 Z" fill="#65758F" />
+    </marker>
+  </defs>
+  <g id="edges">
+    <polyline points="280,310 280,350" fill="none" stroke="#65758F" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" data-source="DATA INPUT" data-target="C1 SNAPSHOT + EVIDENCE" />
+    <polyline points="830,310 830,350" fill="none" stroke="#65758F" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" data-source="C0 APPROVED POLICY" data-target="C2 PAIR BUNDLES" />
+    <polyline points="500,440 610,440" fill="none" stroke="#65758F" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" data-source="C1 SNAPSHOT + EVIDENCE" data-target="C2 PAIR BUNDLES" />
+    <polyline points="1050,440 1160,440" fill="none" stroke="#65758F" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" data-source="C2 PAIR BUNDLES" data-target="V0 INPUT GUARD" />
+    <polyline points="1380,350 1380,310" fill="none" stroke="#65758F" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" data-source="V0 INPUT GUARD" data-target="BLOCKED / FAILURE" />
+    <polyline points="1380,530 1380,570" fill="none" stroke="#65758F" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" data-source="V0 INPUT GUARD" data-target="C3/C4 PROFILE + PROPOSE" />
+    <polyline points="1160,660 1050,660" fill="none" stroke="#65758F" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" data-source="C3/C4 PROFILE + PROPOSE" data-target="C5 VERIFIER V1-V4" />
+    <polyline points="610,660 500,660" fill="none" stroke="#65758F" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" data-source="C5 VERIFIER V1-V4" data-target="C7 BLIND REVIEW" />
+    <polyline points="280,750 280,790" fill="none" stroke="#65758F" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" data-source="C7 BLIND REVIEW" data-target="HUMAN REVISION" />
+    <polyline points="830,750 830,790" fill="none" stroke="#65758F" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" data-source="C5 VERIFIER V1-V4" data-target="ACCEPTED WEAK" />
+    <polyline points="830,970 830,1010" fill="none" stroke="#65758F" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" data-source="ACCEPTED WEAK" data-target="C8 FROZEN POOL + AUDIT" />
+    <polyline points="1050,1100 1160,1100" fill="none" stroke="#65758F" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" data-source="C8 FROZEN POOL + AUDIT" data-target="V5 QUALITY GATE" />
+    <polyline points="1380,1190 1380,1230" fill="none" stroke="#65758F" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" data-source="V5 QUALITY GATE" data-target="C9 IMMUTABLE RELEASE" />
+    <polyline points="1380,1190 1380,1210 280,1210 280,1230" fill="none" stroke="#65758F" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" data-source="V5 QUALITY GATE" data-target="HOLD + REPORT" />
+    <polyline points="500,880 550,880 550,1198 1105,1198 1105,1320 1160,1320" fill="none" stroke="#65758F" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arrow)" data-source="HUMAN REVISION" data-target="C9 IMMUTABLE RELEASE" />
+  </g>
+  <g id="cards">
+    <g data-entity="DATA INPUT">
+      <rect x="60" y="130" width="440" height="180" rx="12" fill="#FFFFFF" stroke="#CBD4E4" />
+      <rect x="60" y="130" width="7" height="180" fill="#3569DD" />
+      <text x="82" y="163" fill="#3569DD" font-size="19" font-family="Segoe UI, Arial, sans-serif" font-weight="600">DATA INPUT</text>
+      <line x1="80" y1="177" x2="480" y2="177" stroke="#E3E8F2" />
+      <text x="82" y="203" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">VTHH + headers + source config</text>
+      <text x="82" y="222" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">raw immutable; scope from validated join</text>
+    </g>
+    <g data-entity="C0 APPROVED POLICY">
+      <rect x="610" y="130" width="440" height="180" rx="12" fill="#FFFFFF" stroke="#CBD4E4" />
+      <rect x="610" y="130" width="7" height="180" fill="#7953CA" />
+      <text x="632" y="163" fill="#7953CA" font-size="19" font-family="Segoe UI, Arial, sans-serif" font-weight="600">C0 APPROVED POLICY</text>
+      <line x1="630" y1="177" x2="1030" y2="177" stroke="#E3E8F2" />
+      <text x="632" y="203" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">identity level / sufficient sets</text>
+      <text x="632" y="222" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">decisive conflicts / unknown policy</text>
+    </g>
+    <g data-entity="BLOCKED / FAILURE">
+      <rect x="1160" y="130" width="440" height="180" rx="12" fill="#FFFFFF" stroke="#CBD4E4" />
+      <rect x="1160" y="130" width="7" height="180" fill="#C17B13" />
+      <text x="1182" y="163" fill="#C17B13" font-size="19" font-family="Segoe UI, Arial, sans-serif" font-weight="600">BLOCKED / FAILURE</text>
+      <line x1="1180" y1="177" x2="1580" y2="177" stroke="#E3E8F2" />
+      <text x="1182" y="203" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">bad input / timeout / invalid response</text>
+      <text x="1182" y="222" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">typed reasons; never default label=0</text>
+    </g>
+    <g data-entity="C1 SNAPSHOT + EVIDENCE">
+      <rect x="60" y="350" width="440" height="180" rx="12" fill="#FFFFFF" stroke="#CBD4E4" />
+      <rect x="60" y="350" width="7" height="180" fill="#3569DD" />
+      <text x="82" y="383" fill="#3569DD" font-size="19" font-family="Segoe UI, Arial, sans-serif" font-weight="600">C1 SNAPSHOT + EVIDENCE</text>
+      <line x1="80" y1="397" x2="480" y2="397" stroke="#E3E8F2" />
+      <text x="82" y="423" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">record IDs + raw spans + derived attrs</text>
+      <text x="82" y="442" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">frozen scope / groups / split</text>
+    </g>
+    <g data-entity="C2 PAIR BUNDLES">
+      <rect x="610" y="350" width="440" height="180" rx="12" fill="#FFFFFF" stroke="#CBD4E4" />
+      <rect x="610" y="350" width="7" height="180" fill="#3569DD" />
+      <text x="632" y="383" fill="#3569DD" font-size="19" font-family="Segoe UI, Arial, sans-serif" font-weight="600">C2 PAIR BUNDLES</text>
+      <line x1="630" y1="397" x2="1030" y2="397" stroke="#E3E8F2" />
+      <text x="632" y="423" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">left/right versioned references</text>
+      <text x="632" y="442" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">retrieval metadata; label=null</text>
+    </g>
+    <g data-entity="V0 INPUT GUARD">
+      <rect x="1160" y="350" width="440" height="180" rx="12" fill="#FFFFFF" stroke="#CBD4E4" />
+      <rect x="1160" y="350" width="7" height="180" fill="#3569DD" />
+      <text x="1182" y="383" fill="#3569DD" font-size="19" font-family="Segoe UI, Arial, sans-serif" font-weight="600">V0 INPUT GUARD</text>
+      <line x1="1180" y1="397" x2="1580" y2="397" stroke="#E3E8F2" />
+      <text x="1182" y="423" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">schema / references / scope / split</text>
+      <text x="1182" y="442" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">block before generation when invalid</text>
+    </g>
+    <g data-entity="C7 BLIND REVIEW">
+      <rect x="60" y="570" width="440" height="180" rx="12" fill="#FFFFFF" stroke="#CBD4E4" />
+      <rect x="60" y="570" width="7" height="180" fill="#13866C" />
+      <text x="82" y="603" fill="#13866C" font-size="19" font-family="Segoe UI, Arial, sans-serif" font-weight="600">C7 BLIND REVIEW</text>
+      <line x1="80" y1="617" x2="480" y2="617" stroke="#E3E8F2" />
+      <text x="82" y="643" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">independent judgment + source evidence</text>
+      <text x="82" y="662" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">adjudication; unknown allowed</text>
+    </g>
+    <g data-entity="C5 VERIFIER V1-V4">
+      <rect x="610" y="570" width="440" height="180" rx="12" fill="#FFFFFF" stroke="#CBD4E4" />
+      <rect x="610" y="570" width="7" height="180" fill="#7953CA" />
+      <text x="632" y="603" fill="#7953CA" font-size="19" font-family="Segoe UI, Arial, sans-serif" font-weight="600">C5 VERIFIER V1-V4</text>
+      <line x1="630" y1="617" x2="1030" y2="617" stroke="#E3E8F2" />
+      <text x="632" y="643" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">evidence integrity / policy sufficiency</text>
+      <text x="632" y="662" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">agreement / consistency probes</text>
+    </g>
+    <g data-entity="C3/C4 PROFILE + PROPOSE">
+      <rect x="1160" y="570" width="440" height="180" rx="12" fill="#FFFFFF" stroke="#CBD4E4" />
+      <rect x="1160" y="570" width="7" height="180" fill="#3569DD" />
+      <text x="1182" y="603" fill="#3569DD" font-size="19" font-family="Segoe UI, Arial, sans-serif" font-weight="600">C3/C4 PROFILE + PROPOSE</text>
+      <line x1="1180" y1="617" x2="1580" y2="617" stroke="#E3E8F2" />
+      <text x="1182" y="643" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">attribute relations -&gt; rules</text>
+      <text x="1182" y="662" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">optional LLM; proposal + evidence refs</text>
+    </g>
+    <g data-entity="HUMAN REVISION">
+      <rect x="60" y="790" width="440" height="180" rx="12" fill="#FFFFFF" stroke="#CBD4E4" />
+      <rect x="60" y="790" width="7" height="180" fill="#13866C" />
+      <text x="82" y="823" fill="#13866C" font-size="19" font-family="Segoe UI, Arial, sans-serif" font-weight="600">HUMAN REVISION</text>
+      <line x1="80" y1="837" x2="480" y2="837" stroke="#E3E8F2" />
+      <text x="82" y="863" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">verified match / non_match / unknown</text>
+      <text x="82" y="882" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">history preserved; unknown not binary</text>
+    </g>
+    <g data-entity="ACCEPTED WEAK">
+      <rect x="610" y="790" width="440" height="180" rx="12" fill="#FFFFFF" stroke="#CBD4E4" />
+      <rect x="610" y="790" width="7" height="180" fill="#3569DD" />
+      <text x="632" y="823" fill="#3569DD" font-size="19" font-family="Segoe UI, Arial, sans-serif" font-weight="600">ACCEPTED WEAK</text>
+      <line x1="630" y1="837" x2="1030" y2="837" stroke="#E3E8F2" />
+      <text x="632" y="863" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">binary proposal passed mandatory gates</text>
+      <text x="632" y="882" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">not gold; not yet released silver</text>
+    </g>
+    <g data-entity="C6 JOURNAL / REPLAY">
+      <rect x="60" y="1010" width="440" height="180" rx="12" fill="#FFFFFF" stroke="#CBD4E4" />
+      <rect x="60" y="1010" width="7" height="180" fill="#7953CA" />
+      <text x="82" y="1043" fill="#7953CA" font-size="19" font-family="Segoe UI, Arial, sans-serif" font-weight="600">C6 JOURNAL / REPLAY</text>
+      <line x1="80" y1="1057" x2="480" y2="1057" stroke="#E3E8F2" />
+      <text x="82" y="1083" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">all transitions / versions / costs</text>
+      <text x="82" y="1102" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">append-only; one current revision/item</text>
+    </g>
+    <g data-entity="C8 FROZEN POOL + AUDIT">
+      <rect x="610" y="1010" width="440" height="180" rx="12" fill="#FFFFFF" stroke="#CBD4E4" />
+      <rect x="610" y="1010" width="7" height="180" fill="#13866C" />
+      <text x="632" y="1043" fill="#13866C" font-size="19" font-family="Segoe UI, Arial, sans-serif" font-weight="600">C8 FROZEN POOL + AUDIT</text>
+      <line x1="630" y1="1057" x2="1030" y2="1057" stroke="#E3E8F2" />
+      <text x="632" y="1083" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">freeze before corrections; probability</text>
+      <text x="632" y="1102" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">sample -&gt; blind review -&gt; report</text>
+    </g>
+    <g data-entity="V5 QUALITY GATE">
+      <rect x="1160" y="1010" width="440" height="180" rx="12" fill="#FFFFFF" stroke="#CBD4E4" />
+      <rect x="1160" y="1010" width="7" height="180" fill="#13866C" />
+      <text x="1182" y="1043" fill="#13866C" font-size="19" font-family="Segoe UI, Arial, sans-serif" font-weight="600">V5 QUALITY GATE</text>
+      <line x1="1180" y1="1057" x2="1580" y2="1057" stroke="#E3E8F2" />
+      <text x="1182" y="1083" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">class/stratum targets + sample design</text>
+      <text x="1182" y="1102" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">pass / fail / not_evaluated</text>
+    </g>
+    <g data-entity="HOLD + REPORT">
+      <rect x="60" y="1230" width="440" height="180" rx="12" fill="#FFFFFF" stroke="#CBD4E4" />
+      <rect x="60" y="1230" width="7" height="180" fill="#C17B13" />
+      <text x="82" y="1263" fill="#C17B13" font-size="19" font-family="Segoe UI, Arial, sans-serif" font-weight="600">HOLD + REPORT</text>
+      <line x1="80" y1="1277" x2="480" y2="1277" stroke="#E3E8F2" />
+      <text x="82" y="1303" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">missing audit / failed quality target</text>
+      <text x="82" y="1322" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">no weak-label release</text>
+    </g>
+    <g data-entity="C9 IMMUTABLE RELEASE">
+      <rect x="1160" y="1230" width="440" height="180" rx="12" fill="#FFFFFF" stroke="#CBD4E4" />
+      <rect x="1160" y="1230" width="7" height="180" fill="#13866C" />
+      <text x="1182" y="1263" fill="#13866C" font-size="19" font-family="Segoe UI, Arial, sans-serif" font-weight="600">C9 IMMUTABLE RELEASE</text>
+      <line x1="1180" y1="1277" x2="1580" y2="1277" stroke="#E3E8F2" />
+      <text x="1182" y="1303" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">human subset or quality-gated silver</text>
+      <text x="1182" y="1322" fill="#18243B" font-size="15" font-family="Consolas, monospace" font-weight="400">manifest / provenance / dispositions</text>
+    </g>
+  </g>
+  <rect x="1395" y="321" width="70" height="23" rx="4" fill="#F5F7FC" />
+  <text x="1400" y="337" fill="#53647D" font-size="14" font-family="Segoe UI, Arial, sans-serif" font-weight="400">invalid</text>
+  <rect x="1395" y="539" width="54" height="23" rx="4" fill="#F5F7FC" />
+  <text x="1400" y="555" fill="#53647D" font-size="14" font-family="Segoe UI, Arial, sans-serif" font-weight="400">valid</text>
+  <rect x="515" y="623" width="62" height="23" rx="4" fill="#F5F7FC" />
+  <text x="520" y="639" fill="#53647D" font-size="14" font-family="Segoe UI, Arial, sans-serif" font-weight="400">review</text>
+  <rect x="845" y="761" width="118" height="23" rx="4" fill="#F5F7FC" />
+  <text x="850" y="777" fill="#53647D" font-size="14" font-family="Segoe UI, Arial, sans-serif" font-weight="400">binary + pass</text>
+  <rect x="1395" y="1199" width="46" height="23" rx="4" fill="#F5F7FC" />
+  <text x="1400" y="1215" fill="#53647D" font-size="14" font-family="Segoe UI, Arial, sans-serif" font-weight="400">pass</text>
+  <rect x="615" y="1188" width="166" height="23" rx="4" fill="#F5F7FC" />
+  <text x="620" y="1204" fill="#53647D" font-size="14" font-family="Segoe UI, Arial, sans-serif" font-weight="400">fail / insufficient</text>
+  <text x="60" y="1446" fill="#5B6A83" font-size="13" font-family="Segoe UI, Arial, sans-serif" font-weight="400">DESIGN ONLY | 19/10/2026 | Detailed constraints: docs/labeling/03-data-model-and-erd.md</text>
+</svg>

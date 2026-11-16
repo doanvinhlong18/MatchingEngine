@@ -87,8 +87,8 @@ $expectedTopics = @(
     '__material_goods_connect_configs',
     '__material_goods_connect_offsets',
     '__material_goods_connect_status',
-    'schemahistory.material-goods-eb99-gr1-local',
-    'schemahistory.material-goods-eb99-gr2-local',
+    'schemahistory.material-goods-eb99-gr1-local-v2',
+    'schemahistory.material-goods-eb99-gr2-local-v2',
     'cdc.eb99-gr1.EB99_GR1.dbo.MaterialGoods',
     'cdc.eb99-gr1.EB99_GR1.dbo.MaterialGoodsConvertUnit',
     'cdc.eb99-gr1.EB99_GR1.dbo.Unit',
@@ -122,7 +122,7 @@ if ($missingTopics) {
     throw "Missing Kafka topics: $($missingTopics -join ', ')"
 }
 
-foreach ($schemaHistoryTopic in @('schemahistory.material-goods-eb99-gr1-local', 'schemahistory.material-goods-eb99-gr2-local')) {
+foreach ($schemaHistoryTopic in @('schemahistory.material-goods-eb99-gr1-local-v2', 'schemahistory.material-goods-eb99-gr2-local-v2')) {
     $topicConfig = docker compose --env-file $EnvFile -f $ComposeFile exec -T kafka /opt/kafka/bin/kafka-configs.sh `
         --bootstrap-server kafka:29092 --entity-type topics --entity-name $schemaHistoryTopic --describe
     if ($LASTEXITCODE -ne 0 -or ($topicConfig -join "`n") -notmatch 'cleanup.policy=delete') {

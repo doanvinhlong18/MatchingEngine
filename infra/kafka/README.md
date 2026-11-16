@@ -12,10 +12,26 @@ Hạ tầng local của `MaterialGoodsMatchingEngine`; không dùng bootstrap se
 
   | Source | Database | Connector | Prefix |
   |---|---|---|---|
-  | `eb99-gr1` | `EB99_GR1` | `material-goods-eb99-gr1-local` | `cdc.eb99-gr1` |
-  | `eb99-gr2` | `EB99_GR2` | `material-goods-eb99-gr2-local` | `cdc.eb99-gr2` |
+  | `eb99-gr1` | `EB99_GR1` | `material-goods-eb99-gr1-local-v2` | `cdc.eb99-gr1` |
+  | `eb99-gr2` | `EB99_GR2` | `material-goods-eb99-gr2-local-v2` | `cdc.eb99-gr2` |
 
 Mỗi connector capture raw envelope của `MaterialGoods`, `MaterialGoodsConvertUnit`, `Unit` và `MaterialAlias`. Cấu hình dùng `snapshot.mode=no_data`, có transaction metadata và không phát tombstone sau delete.
+
+Host SQL Server mặc định nằm ở `databaseHost` trong `sources.json` (GR1 `10.110.122.62`, GR2 `10.110.122.63`); `MATERIAL_CDC_GRx_DB_HOST` vẫn override được.
+
+### Chuyển SQL Server sang node mới
+
+Offset của Debezium lưu LSN của server cũ; LSN đó không tồn tại trên node mới nên task sẽ `FAILED` với `Unable to get last available log position`. Vì vậy mỗi lần đổi node phải đổi `connectorName` + `schemaHistoryTopic` (hậu tố `-vN`) và đưa tên cũ vào `retiredConnectorNames`; giữ nguyên `topicPrefix` để normalizer tiếp tục đọc cùng topic `cdc.*`.
+
+```powershell
+.\infra\kafka\scripts\bootstrap-topics.ps1            # tạo schemahistory.*-v2
+.\infra\kafka\scripts\test-source-cdc.ps1             # node mới đã bật CDC cho 4 bảng
+.\infra\kafka\scripts\register-sqlserver-connector.ps1 -WhatIf   # xem trước: xóa connector cũ, tạo connector mới
+.\infra\kafka\scripts\register-sqlserver-connector.ps1
+.\infra\kafka\scripts\test-connector-status.ps1
+```
+
+`snapshot.mode=no_data` chỉ bắt thay đổi kể từ lúc connector mới chạy; mọi thay đổi trong khoảng connector cũ bị lỗi **không** được bù. Sau khi connector mới `RUNNING`, chạy full reindex Elasticsearch (`material-matching.search.reindex.enabled=true`, `execute=true`) để đồng bộ lại index.
 
 ## Khởi động và kiểm tra Kafka
 
@@ -124,12 +140,15 @@ Probe chỉ ghi UUID do lần chạy sinh ra, prefix `CDC_PROBE_` và synthetic 
 
 ## Chạy `material-change-normalizer-v1`
 
-Normalizer mặc định tắt và dùng trực tiếp `kafka-clients:4.0.2`. Kafka Connect dùng cổng `8083`; Matching Engine dùng mặc định HTTP `8084` và giữ nguyên gRPC `9095`, nên không cần override port khi chạy profile dev:
+Đối chiếu 14/10/2026: normalizer mặc định tắt trong `application.yml` nhưng profile `dev` bật sẵn; runtime dùng trực tiếp `kafka-clients:4.0.2`. Dev cũng bật HYBRID/TEI/indexer, nên khi chỉ kiểm tra normalizer hãy chủ động override mode và indexer như dưới đây. Kafka Connect dùng cổng `8083`; Matching Engine dev HTTP `8084`, gRPC `9095`.
 
 ```powershell
 cd D:\Work\MaterialGoodsMatchingEngine
 $env:SPRING_PROFILES_ACTIVE = 'dev'
 $env:MATERIAL_CDC_NORMALIZER_ENABLED = 'true'
+$env:MATERIAL_SEARCH_MODE = 'LEGACY'
+$env:MATERIAL_SEARCH_INDEXER_ENABLED = 'false'
+$env:MATERIAL_SEARCH_EVALUATION_ENABLED = 'false'
 mvn spring-boot:run
 ```
 
@@ -160,4 +179,6 @@ Commit rule là `dirty ACK` hoặc `retry ACK` hoặc `poison DLQ ACK` rồi m�
 
 Lệnh trên giữ named volume. Không chạy `docker compose down -v` trừ khi chủ động muốn xóa toàn bộ Kafka local data.
 
-`no_data` chỉ capture thay đổi sau khi connector bắt đầu; dữ liệu catalog đang tồn tại sẽ được xử lý bằng full reindex ở Phase 2.7. Phase 2.4 đã có normalizer nhưng chưa có indexer. `MaterialAlias` đi vào `material-alias-dirty-v1`, không làm dirty toàn bộ catalog. `MaterialGoodsMappingHistory` thuộc feedback pipeline Phase 4.
+`no_data` chỉ capture thay đổi sau khi connector bắt đầu; dữ liệu có sẵn cần full reindex. Repository hiện có normalizer, search indexer, retry/DLQ và reindex coordinator. `MaterialAlias` đi vào `material-alias-dirty-v1`, không làm dirty toàn bộ catalog. `MaterialGoodsMappingHistory` được RPC feedback ghi riêng; không nằm trong CDC catalog pipeline, cũng chưa được dùng để tự học ranking Phase 4/5.
+
+Xem [local runbook](../../docs/semantic-search-local-runbook.md) cho full reindex/alias và [hiện trạng/evidence](../../docs/README.md) để phân biệt local với staged/production.

@@ -18,6 +18,14 @@ public class MaterialSearchProperties {
     private Duration connectTimeout = Duration.ofSeconds(2);
     private Duration socketTimeout = Duration.ofSeconds(10);
     private int lexicalCandidates = 50;
+    /** Boost of the name-coverage clause (query terms mostly present in the name); 0 disables it. */
+    private double lexicalCoverageBoost = 8d;
+    /** Khop tung am tiet DUNG DAU (materialGoodsName.vi): "rọi" khong con ngang "rối". 0 tat. Can index co subfield (mapping moi). */
+    private double lexicalAccentBoost = 2d;
+    /** Khop tu ghep 2 am tiet ("ba rọi", "đậu hủ"): dung dau duoc tron diem, khong dau duoc mot nua. 0 tat. */
+    private double lexicalBigramBoost = 4d;
+    /** Tu ghep dau tien cua mo ta (tu chinh) xuat hien trong ten: dung dau tron diem, khong dau mot nua. 0 tat. */
+    private double lexicalHeadBoost = 4d;
     private int vectorCandidates = 50;
     private int knnNumCandidates = 200;
     private int rrfK = 60;
@@ -46,6 +54,14 @@ public class MaterialSearchProperties {
     public void setSocketTimeout(Duration socketTimeout) { this.socketTimeout = socketTimeout; }
     public int getLexicalCandidates() { return lexicalCandidates; }
     public void setLexicalCandidates(int lexicalCandidates) { this.lexicalCandidates = lexicalCandidates; }
+    public double getLexicalCoverageBoost() { return lexicalCoverageBoost; }
+    public void setLexicalCoverageBoost(double lexicalCoverageBoost) { this.lexicalCoverageBoost = lexicalCoverageBoost; }
+    public double getLexicalAccentBoost() { return lexicalAccentBoost; }
+    public void setLexicalAccentBoost(double lexicalAccentBoost) { this.lexicalAccentBoost = lexicalAccentBoost; }
+    public double getLexicalBigramBoost() { return lexicalBigramBoost; }
+    public void setLexicalBigramBoost(double lexicalBigramBoost) { this.lexicalBigramBoost = lexicalBigramBoost; }
+    public double getLexicalHeadBoost() { return lexicalHeadBoost; }
+    public void setLexicalHeadBoost(double lexicalHeadBoost) { this.lexicalHeadBoost = lexicalHeadBoost; }
     public int getVectorCandidates() { return vectorCandidates; }
     public void setVectorCandidates(int vectorCandidates) { this.vectorCandidates = vectorCandidates; }
     public int getKnnNumCandidates() { return knnNumCandidates; }
@@ -151,6 +167,12 @@ public class MaterialSearchProperties {
         private boolean enabled;
         private double softPenalty = 0.05d;
         private double maximumPenalty = 0.15d;
+        /**
+         * Phat cho xung dot cung (model/mau/kich thuoc...). Ung vien bi day xuong thay vi bi loai, de
+         * mot ung vien dung loai hang nhung lech quy cach van con trong danh sach goi y va khong bao gio
+         * nhuong cho ung vien khac loai chi vi trung quy cach. Gia tri < 0 = loai bo (hanh vi cu).
+         */
+        private double hardPenalty = 0.3d;
 
         public boolean isEnabled() { return enabled; }
         public void setEnabled(boolean enabled) { this.enabled = enabled; }
@@ -158,6 +180,8 @@ public class MaterialSearchProperties {
         public void setSoftPenalty(double softPenalty) { this.softPenalty = softPenalty; }
         public double getMaximumPenalty() { return maximumPenalty; }
         public void setMaximumPenalty(double maximumPenalty) { this.maximumPenalty = maximumPenalty; }
+        public double getHardPenalty() { return hardPenalty; }
+        public void setHardPenalty(double hardPenalty) { this.hardPenalty = hardPenalty; }
     }
 
     public static class Reranker {

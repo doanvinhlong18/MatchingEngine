@@ -1,7 +1,7 @@
 # Material Goods Matching — Architecture Plan
 
-> Cập nhật: 2026-08-24
-> Tài liệu này phân biệt rõ **response đang chạy**, **baseline ONNX/TEI embedding** và **Phase 3 đã pass local held-out gate nhưng chưa rollout**.
+> Cập nhật theo code: 2026-10-14
+> Tài liệu phân biệt cấu hình source, kết quả benchmark và bằng chứng rollout. Xem [hiện trạng và nguồn evidence](README.md); các tích hợp liên repo cần xác nhận riêng trên môi trường đích.
 
 ## 1. Mục tiêu nghiệp vụ
 
@@ -35,12 +35,13 @@ Quy ước UX hiện tại:
 | Unit normalization và attribute validation | Đã có schema v1, HARD/SOFT validation, exact bypass và all-rejected fallback sau feature flag |
 | Feedback vào `MaterialGoodsMappingHistory` | Có code; cần migration DB tương ứng |
 | Kafka infrastructure | Local Kafka/Connect/UI `4.0.2` đã chạy; dev/UAT chưa provision; production dùng cluster có sẵn |
-| CDC → Kafka catalog synchronization | Đã có topics, connector/scripts cho GR1/GR2; live connector/probe còn chờ credential non-production |
+| CDC → Kafka catalog synchronization | Đã có topics, connector/scripts, normalizer và indexer cho GR1/GR2; trạng thái connector live phải kiểm tra riêng |
 | Elasticsearch hybrid BM25 + kNN + RRF | **Đã triển khai; baseline TEI fail nhưng full Phase 3 đã pass local held-out gate** |
 | Elasticsearch | **Đã dựng local `8.19.20`; read alias production chưa switch** |
-| Local ONNX `multilingual-e5-small` | **Baseline kỹ thuật đã triển khai; vẫn giữ làm rollback cho tới khi TEI rollout pass** |
-| TEI embedding | **Đã triển khai/smoke/parity/benchmark local tại `8093`; chưa full reindex hoặc switch alias** |
-| TEI reranker | **Đã pass smoke, dev tuning và held-out benchmark tại `8094`; shortlist `5`, margin `0,01`; chưa rollout** |
+| Local ONNX `multilingual-e5-small` | **Provider cấu hình thay thế/rollback; không tự fallback từ TEI sang ONNX trong request** |
+| TEI embedding | **Provider mặc định của dev tại `8093`; artifact local ghi full reindex READY ngày 05/09/2026, không xác nhận rollout production** |
+| TEI reranker | **Dev mặc định bật tại `8094`; shortlist `5`, margin `0,01`; đã pass local benchmark, staged/production chưa xác nhận** |
+| Online A/B evaluation | **Đã có assignment, exposure/feedback telemetry và script phân tích; mặc định tắt, chưa có kết quả online thực tế** |
 | ML Service tự viết | **Loại khỏi kế hoạch** |
 | Learning-to-Rank | **Chưa triển khai** |
 
@@ -65,7 +66,11 @@ FE
   <- Top-1 + candidate groups
 ```
 
-Material Matching Service đã có feature-flag `legacy/shadow/hybrid`, Elasticsearch hybrid retrieval, ONNX baseline, `TeiEmbeddingProvider`, attribute validation và TEI reranker. Full Phase 3 đã pass local held-out gate, nhưng mặc định vẫn là `legacy` và chưa bật `hybrid` vì Phase 2 staged full reindex/read-alias rollout chưa hoàn tất. Kiến trúc dùng hai TEI service độc lập, không tự viết ML Service.
+Đường gọi trên mô tả nhánh legacy và contract tích hợp. Material Matching Service có feature-flag `LEGACY/SHADOW/HYBRID`, Elasticsearch hybrid retrieval, ONNX provider, TEI embedding, attribute validation và TEI reranker. Profile `dev` hiện mặc định `HYBRID`, embedding/attributes/reranker/indexer/normalizer bật; property class vẫn search tắt/`LEGACY` và production profile chưa bật semantic tường minh. Kiến trúc dùng hai TEI service độc lập, không tự viết ML Service.
+
+Hybrid thành công không cần đọc candidate pool SQL để hydrate unit rows vì document Elasticsearch đã có units. Hybrid lỗi fallback toàn request về SQL/Java; hybrid trả rỗng ở riêng một mô tả thì chỉ mô tả đó fallback. Readiness trong request chỉ kiểm tra read alias tồn tại; watermark, coverage, freshness và model revision phải kiểm chứng riêng khi rollout.
+
+Artifact ngoài Git `target/full-reindex-watermark.json` ghi generation `000002` READY ngày 05/09/2026, tổng `54.777` vật tư active (GR1 `21.814`, GR2 `32.963`). Đây là evidence lịch sử local, không phải xác nhận runtime hiện tại hoặc staged/production.
 
 ## 4. Hai luồng phục vụ màn hình
 
@@ -218,9 +223,9 @@ Chi phí hiện tại gần `O(numberOfDescriptions × catalogSize)`. Phù hợp
 
 Các kiểm tra trên xác nhận coverage và contract; chưa phải benchmark Precision@1 hay đánh giá semantic quality.
 
-## 8. Roadmap semantic — chưa triển khai
+## 8. Đồng bộ semantic đã triển khai và điều kiện rollout
 
-Semantic retrieval chỉ bắt đầu sau khi có tập đánh giá và baseline lexical đáng tin cậy. Đồng bộ incremental dùng **CDC + Kafka consumer**, không dùng Transactional Outbox và không dùng Redis làm transaction orchestrator. Local Kafka/Connect/UI đã được dựng từ source control; dev/UAT vẫn phải provision độc lập trước khi kiểm thử production-like.
+Semantic retrieval và pipeline local đã có code/benchmark. Các mục dưới đây mô tả kiến trúc và điều kiện vận hành, không đồng nghĩa mọi môi trường đã rollout. Đồng bộ incremental dùng **CDC + Kafka consumer**, không dùng Transactional Outbox và không dùng Redis làm transaction orchestrator. Local Kafka/Connect/UI đã được dựng từ source control; dev/UAT phải được xác nhận/provision độc lập trước khi kiểm thử production-like.
 
 ### 8.1. Quyết định đồng bộ dữ liệu
 
@@ -300,7 +305,7 @@ Normalizer ánh xạ thay đổi về MaterialGoods ID:
 - `Unit` thay đổi → tìm các MaterialGoods đang dùng Unit đó và phát dirty event theo batch.
 - `MaterialAlias` thay đổi → phát alias dirty theo scope global/company, không fan-out MaterialGoods.
 
-Indexer consumer debounce/coalesce dirty keys, sau đó đọc lại aggregate hiện tại từ source DB. Nếu VTHH còn active thì build document, tạo embedding và upsert index; nếu đã xóa/inactive thì delete document. Không cần cố ghép payload của nhiều row event thành một transaction nghiệp vụ.
+Indexer consumer debounce/coalesce dirty keys, sau đó đọc lại aggregate hiện tại từ source DB. Nếu VTHH còn active thì build document, tạo embedding và upsert index; nếu đã xóa/inactive thì upsert tombstone `isActive=false` bằng external version, không xóa vật lý document. Query luôn lọc `isActive=true`. Không cần cố ghép payload của nhiều row event thành một transaction nghiệp vụ.
 
 ### 8.5. Consumer và khả năng scale
 
@@ -417,11 +422,11 @@ Indexer không lưu snapshot `before/after` vào dirty event; nó luôn reload t
 
 Mode rollout:
 
-- `legacy`: mặc định và trả kết quả SQL/Java hiện tại;
+- `legacy`: trả kết quả SQL/Java; là default của property class và mode bootstrap an toàn, không còn là default profile `dev`;
 - `shadow`: chạy hybrid để so sánh nhưng vẫn trả legacy;
 - `hybrid`: chỉ bật sau full reindex READY và quality gate pass.
 
-Baseline TEI embedding ngày 2026-08-22 chưa đạt gate. Ngày 2026-08-24, Phase 3 đã khóa shortlist `5`, ambiguity margin `0,01` trên dev và pass held-out `queries-test.json`: Accuracy@1 `96,08%`, Recall@5 `98,69%`, MRR@5 `97,22%`, NDCG@5 `97,60%`, exact regression `0`, p95 `71 ms`, batch `5.186 ms`. Phase 3 hoàn thành local + staged-ready; không bật `hybrid` trước khi Phase 2 full reindex/read alias staged hoàn tất.
+Baseline TEI embedding ngày 2026-08-22 chưa đạt gate. Ngày 2026-08-24, Phase 3 đã khóa shortlist `5`, ambiguity margin `0,01` trên dev và pass held-out `queries-test.json`: Accuracy@1 `96,08%`, Recall@5 `98,69%`, MRR@5 `97,22%`, NDCG@5 `97,60%`, exact regression `0`, p95 `71 ms`, batch `5.186 ms`. Đây là report closed-set synthetic local, không phải accuracy/latency production. Dev hiện đã chọn `HYBRID`; môi trường mới vẫn phải hoàn tất full reindex/read alias và kiểm chứng staged trước rollout.
 
 ## 12. Kiến trúc inference đích với TEI
 
@@ -454,3 +459,16 @@ Quy tắc triển khai:
 8. Thay riêng reranker không cần reindex nhưng phải chạy evaluation và rollout bằng feature flag.
 9. Fine-tuned model phải được merge đầy đủ, push lên Hugging Face repository, pin revision và phục vụ lại bằng TEI; TEI chỉ inference, không thực hiện training.
 10. Chỉ gỡ ONNX Runtime/DJL và model artifact local sau khi TEI pass parity, accuracy, latency, fallback và staged full-reindex test.
+
+## 13. Online A/B evaluation đã triển khai
+
+Đây là experiment tạm thời trên roadmap Phase 0–5, không phải Phase 6 và không tự hoàn tất rollout Phase 2.
+
+- `MatchRequest.experiment_key` ổn định theo invoice/draft; assignment dùng SHA-256 có salt trên experiment/source/company/key, mặc định treatment 50%.
+- Control phục vụ legacy, treatment phục vụ full Phase 3 hybrid, không đổi global mode. Nếu readiness ban đầu fail thì không gán experiment; lỗi/empty hybrid sau đó tạo treatment fallback.
+- Response bổ sung `evaluation_exposure_id` và `evaluation_required`; không trả variant cho client. Mỗi mô tả trùng nhau trong cùng request dùng chung result/exposure.
+- Caller gửi `feedback_event_id`, rating `CORRECT/INCORRECT`, selected ID và presented IDs qua `SubmitFeedback` sau commit chứng từ.
+- JSONL/stdout chỉ chứa hash HMAC cho dữ liệu định danh nhạy cảm; SQL history vẫn lưu dữ liệu nghiệp vụ. Exposure/dedup cache chỉ ở memory, không chia sẻ giữa instance.
+- Report phân tích intent-to-treat; cần ít nhất 14 ngày, 1.000 dòng non-exact và 100 invoice mỗi variant, cùng gate uplift/fallback/latency. Chưa có report online thực tế chứng minh đạt gate.
+
+Chi tiết contract, readiness, kill switch, cache và ý nghĩa ACK nằm trong [online evaluation](online-semantic-search-evaluation.md). Tích hợp FE/BE/dbtservice và post-commit delivery phải xác nhận riêng; code Engine không chứng minh UI hay deployment của repo khác đã hoàn tất.

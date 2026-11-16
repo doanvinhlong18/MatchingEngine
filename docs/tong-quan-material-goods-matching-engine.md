@@ -1,5 +1,7 @@
 # Tổng quan Material Goods Matching Engine
 
+> Cập nhật theo code ngày 14/10/2026. Xem [mục lục và evidence hiện trạng](README.md) để phân biệt cấu hình source, benchmark và runtime.
+
 ## 1. Project làm gì?
 
 Project nhận mô tả hàng hóa từ hóa đơn/chứng từ và tìm vật tư phù hợp nhất trong danh mục của đúng doanh nghiệp.
@@ -19,22 +21,34 @@ Hệ thống trả về:
 
 ## 2. Kiến trúc tổng quát
 
-![Kiến trúc tổng quát của Material Goods Matching Engine](images/material-matching-architecture.svg)
+```mermaid
+flowchart LR
+    BE[BE qua dbtservice] -->|gRPC Match| ME[Matching Engine]
+    ME --> SQL[(SQL Server)]
+    ME --> ES[(Elasticsearch)]
+    ME --> E[TEI embedding 8093]
+    ME --> R[TEI reranker 8094]
+    SQL --> CDC[CDC / Kafka / normalizer / indexer]
+    CDC --> ES
+```
 
-Project có hai cách tìm kiếm:
+Project có hai pipeline tìm kiếm và ba mode phục vụ `LEGACY`, `SHADOW`, `HYBRID`:
 
 - **Legacy**: so sánh chuỗi trực tiếp với catalog trong SQL Server.
 - **Hybrid**: kết hợp tìm kiếm từ khóa và tìm kiếm ngữ nghĩa trong Elasticsearch.
 
-Nếu hybrid gặp lỗi hoặc chưa sẵn sàng, hệ thống quay về legacy.
+Profile `dev` mặc định bật `HYBRID`, TEI embedding, attributes, reranker và indexer. Default của property class vẫn là search tắt/`LEGACY`; profile production chưa bật semantic tường minh. `SHADOW` trả legacy và chạy thêm hybrid để so sánh. A/B evaluation, khi được bật và đủ điều kiện, có thể chọn legacy hoặc hybrid riêng cho request.
+
+Nếu hybrid gặp lỗi hoặc không dùng được, hệ thống quay về legacy cho toàn request; nếu hybrid chỉ trả rỗng ở một mô tả thì chỉ mô tả đó fallback. Embedding lỗi vẫn có thể chạy Elasticsearch lexical-only. Runtime chỉ kiểm tra read alias tồn tại, không tự xác nhận watermark/coverage của catalog.
 
 ## 3. Luồng xử lý
 
 ```mermaid
 flowchart TD
     A[Mô tả đầu vào] --> B[Chuẩn hóa dữ liệu]
-    B --> C[Exact / Jaccard / Levenshtein]
-    B --> D[BM25 / Vector Search]
+    B --> M{Mode / A-B assignment}
+    M -->|Legacy| C[Exact / Jaccard / Levenshtein]
+    M -->|Hybrid| D[BM25 / Vector Search]
     D --> E[RRF hợp nhất kết quả]
     E --> F[Kiểm tra thuộc tính]
     F --> G[Rerank nếu cần]
@@ -116,11 +130,11 @@ Hệ thống kiểm tra các thuộc tính quan trọng như:
 - Nhóm sản phẩm.
 - Số lượng và đặc điểm sản phẩm.
 
-Xung đột mạnh sẽ loại candidate. Xung đột nhẹ bị trừ `0.05` điểm, tối đa `0.15`.
+Xung đột mạnh sẽ loại candidate non-exact. Xung đột nhẹ bị trừ `0.05` điểm, tối đa `0.15`. Exact được bypass; nếu mọi candidate đều bị loại thì hệ thống dùng lại shortlist trước validation thay vì trả rỗng.
 
 ### Reranker
 
-Nếu Top-1 và Top-2 có điểm quá gần nhau, model reranker sẽ đọc trực tiếp cặp query-candidate để sắp xếp lại Top-5.
+Nếu Top-1 không exact, có ít nhất hai candidate và chênh lệch Top-1/Top-2 không vượt `0,01`, model reranker đọc trực tiếp cặp query-candidate để sắp xếp lại shortlist. Profile `dev` mặc định shortlist `5` (có thể cấu hình); response luôn giới hạn Top-5. Reranker lỗi giữ ranking trước rerank.
 
 ## 5. Cách tính điểm
 
@@ -229,12 +243,16 @@ Tách model thành TEI service giúp Matching Engine không phải tự quản l
 
 ## 9. Kết quả hiện tại
 
-Trên bộ benchmark local:
+Trên report held-out local được lưu trong `benchmark/reports/v1/accuracy-elasticsearch-hybrid-tei-phase3-summary.json`, với catalog giả `875` vật tư và `153` query test:
 
 - Accuracy@1: `96,08%`.
 - Recall@5: `98,69%`.
 - Exact match không bị tụt hạng.
 - Thời gian p95 khoảng `71 ms`.
+
+Đây là closed-set synthetic benchmark, không phải độ chính xác/latency production và không phải phép đo lại ngày 14/10/2026.
+
+Artifact local `target/full-reindex-watermark.json` ghi reindex generation `000002` đạt `READY` ngày 05/09/2026, với `54.777` vật tư active trên GR1/GR2. File ngoài Git này không xác nhận runtime hiện tại hay rollout staged/production. Online A/B evaluation đã có code nhưng mặc định tắt; personalization và Learning-to-Rank chưa triển khai.
 
 ## 10. Kết luận
 

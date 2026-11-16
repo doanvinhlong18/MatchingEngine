@@ -17,10 +17,10 @@
 spring:
   devtools:
     restart:
-      enabled: ${SPRING_DEVTOOLS_RESTART_ENABLED:false}
+      enabled: false
   datasource133Group1:
     type: com.zaxxer.hikari.HikariDataSource
-    url: jdbc:sqlserver://10.100.122.150:1433;database=EB99_GR1
+    url: jdbc:sqlserver://10.110.122.62:1433;database=EB99_GR1
     username: sa
     password: 3yR8^0TMVAV
     poolName: mmsGroup133_1
@@ -41,10 +41,10 @@ spring:
       show-sql: true
   datasource133Group2:
     type: com.zaxxer.hikari.HikariDataSource
-    url: jdbc:sqlserver://10.100.122.166:1433;database=EB99_GR2
+    url: jdbc:sqlserver://10.110.122.63:1433;database=EB99_GR2
     username: sa
     password: 123456a@
-    poolName: mmsGroup133_2
+    poolName: ebwebGroup2023
     hikari:
       auto-commit: false
       data-source-properties:
@@ -62,7 +62,7 @@ spring:
       show-sql: true
   datasource200Group1:
     type: com.zaxxer.hikari.HikariDataSource
-    url: jdbc:sqlserver://10.100.122.150:1433;database=EB99_GR1
+    url: jdbc:sqlserver://10.110.122.62:1433;database=EB99_GR1
     username: sa
     password: 3yR8^0TMVAV
     poolName: mmsGroup200_1
@@ -82,10 +82,10 @@ spring:
       show-sql: true
   datasource200Group2:
     type: com.zaxxer.hikari.HikariDataSource
-    url: jdbc:sqlserver://10.100.122.166:1433;database=EB99_GR2
+    url: jdbc:sqlserver://10.110.122.63:1433;database=EB99_GR2
     username: sa
     password: 123456a@
-    poolName: mmsGroup200_2
+    poolName: ebwebGroup2023
     hikari:
       auto-commit: false
       data-source-properties:
@@ -104,7 +104,7 @@ spring:
     enabled: false
 
 server:
-  port: ${SERVER_PORT:8084}
+  port: 8084
 
 grpc:
   server:
@@ -112,56 +112,63 @@ grpc:
 
 material-matching:
   search:
-    enabled: ${MATERIAL_SEARCH_ENABLED:true}
-    mode: ${MATERIAL_SEARCH_MODE:HYBRID}
-    endpoint: ${MATERIAL_SEARCH_ENDPOINT:http://localhost:9200}
-    physical-index: ${MATERIAL_SEARCH_PHYSICAL_INDEX:material-goods-v1-000002}
+    enabled: true
+    mode: HYBRID
+    endpoint: http://localhost:9200
+    physical-index: material-goods-v1-000004
     read-alias: material-goods-read-v1
     write-alias: material-goods-write-v1
+    lexical-coverage-boost: 8
+    # 3 boost duoi can index tao bang mapping moi (subfield materialGoodsName.vi/vi_bigram/bigram);
+    # tren index cu chung khong khop gi nen vo hai. Dat 0 de tat tung tin hieu.
+    lexical-accent-boost: 2
+    lexical-bigram-boost: 4
+    lexical-head-boost: 4
     embedding:
-      enabled: ${MATERIAL_SEARCH_EMBEDDING_ENABLED:true}
-      provider: ${MATERIAL_SEARCH_EMBEDDING_PROVIDER:tei}
-      model-id: ${MATERIAL_SEARCH_EMBEDDING_MODEL_ID:intfloat/multilingual-e5-small@919cfbe11fbf4f1b9bb321007c46c14feaf84227}
-      model-directory: ${MATERIAL_SEARCH_MODEL_DIR:models/multilingual-e5-small/919cfbe11fbf4f1b9bb321007c46c14feaf84227}
-      endpoint: ${MATERIAL_SEARCH_EMBEDDING_ENDPOINT:http://localhost:8093}
-      authorization-token: ${MATERIAL_SEARCH_EMBEDDING_TOKEN:}
-      connect-timeout: ${MATERIAL_SEARCH_EMBEDDING_CONNECT_TIMEOUT:2s}
-      request-timeout: ${MATERIAL_SEARCH_EMBEDDING_REQUEST_TIMEOUT:30s}
+      enabled: true
+      provider: tei
+      model-id: intfloat/multilingual-e5-small@919cfbe11fbf4f1b9bb321007c46c14feaf84227
+      model-directory: models/multilingual-e5-small/919cfbe11fbf4f1b9bb321007c46c14feaf84227
+      endpoint: http://localhost:8093
+      authorization-token: ""
+      connect-timeout: 2s
+      request-timeout: 30s
       dimensions: 384
       max-tokens: 128
       batch-size: 32
-      concurrency: ${MATERIAL_SEARCH_EMBEDDING_CONCURRENCY:2}
+      concurrency: 2
     attributes:
-      enabled: ${MATERIAL_SEARCH_ATTRIBUTES_ENABLED:true}
-      soft-penalty: ${MATERIAL_SEARCH_ATTRIBUTE_SOFT_PENALTY:0.05}
-      maximum-penalty: ${MATERIAL_SEARCH_ATTRIBUTE_MAX_PENALTY:0.15}
+      enabled: true
+      soft-penalty: 0.05
+      maximum-penalty: 0.15
+      hard-penalty: 0.3
     reranker:
-      enabled: ${MATERIAL_SEARCH_RERANKER_ENABLED:true}
-      endpoint: ${MATERIAL_SEARCH_RERANKER_ENDPOINT:http://localhost:8094}
-      model-id: ${MATERIAL_SEARCH_RERANKER_MODEL_ID:Alibaba-NLP/gte-multilingual-reranker-base@8215cf04918ba6f7b6a62bb44238ce2953d8831c}
-      authorization-token: ${MATERIAL_SEARCH_RERANKER_TOKEN:}
-      connect-timeout: ${MATERIAL_SEARCH_RERANKER_CONNECT_TIMEOUT:2s}
-      request-timeout: ${MATERIAL_SEARCH_RERANKER_REQUEST_TIMEOUT:5s}
-      shortlist-size: ${MATERIAL_SEARCH_RERANKER_SHORTLIST_SIZE:5}
-      concurrency: ${MATERIAL_SEARCH_RERANKER_CONCURRENCY:4}
-      ambiguity-margin: ${MATERIAL_SEARCH_RERANKER_AMBIGUITY_MARGIN:0.01}
-      circuit-window-size: ${MATERIAL_SEARCH_RERANKER_CIRCUIT_WINDOW_SIZE:20}
-      circuit-minimum-calls: ${MATERIAL_SEARCH_RERANKER_CIRCUIT_MINIMUM_CALLS:10}
-      circuit-failure-rate-threshold: ${MATERIAL_SEARCH_RERANKER_CIRCUIT_FAILURE_RATE:0.5}
-      circuit-open-duration: ${MATERIAL_SEARCH_RERANKER_CIRCUIT_OPEN_DURATION:30s}
-      circuit-half-open-calls: ${MATERIAL_SEARCH_RERANKER_CIRCUIT_HALF_OPEN_CALLS:3}
+      enabled: true
+      endpoint: http://localhost:8094
+      model-id: Alibaba-NLP/gte-multilingual-reranker-base@8215cf04918ba6f7b6a62bb44238ce2953d8831c
+      authorization-token: ""
+      connect-timeout: 2s
+      request-timeout: 5s
+      shortlist-size: 5
+      concurrency: 4
+      ambiguity-margin: 0.01
+      circuit-window-size: 20
+      circuit-minimum-calls: 10
+      circuit-failure-rate-threshold: 0.5
+      circuit-open-duration: 30s
+      circuit-half-open-calls: 3
     indexer:
-      enabled: ${MATERIAL_SEARCH_INDEXER_ENABLED:true}
-      bootstrap-servers: ${MATERIAL_SEARCH_KAFKA_BOOTSTRAP:localhost:9092}
-      concurrency: ${MATERIAL_SEARCH_INDEXER_CONCURRENCY:6}
-      retry-concurrency: ${MATERIAL_SEARCH_RETRY_CONCURRENCY:3}
+      enabled: true
+      bootstrap-servers: localhost:9092
+      concurrency: 6
+      retry-concurrency: 3
     reindex:
-      enabled: ${MATERIAL_SEARCH_REINDEX_ENABLED:false}
-      execute: ${MATERIAL_SEARCH_REINDEX_EXECUTE:false}
+      enabled: false
+      execute: false
       page-size: 500
   cdc:
     normalizer:
-      enabled: ${MATERIAL_CDC_NORMALIZER_ENABLED:true}
+      enabled: true
       sources:
         eb99-gr1:
           database: EB99_GR1

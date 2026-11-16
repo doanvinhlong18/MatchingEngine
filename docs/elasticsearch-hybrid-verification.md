@@ -1,8 +1,20 @@
 # Elasticsearch Hybrid MVP local — verification
 
-Ngày verify gần nhất: 2026-08-24.
+Đối chiếu code/artifact gần nhất: **2026-10-14**. Các phép đo live/benchmark tháng 8 bên dưới là checkpoint lịch sử, không phải kiểm thử chạy lại hôm nay. Xem [hiện trạng và evidence](README.md).
 
-## Đã pass
+## Đối chiếu hiện trạng — 2026-10-14
+
+- Source dev mặc định `HYBRID`, TEI embedding và attributes/reranker/indexer/normalizer bật. Property class mặc định search tắt/`LEGACY`; production profile chưa bật semantic tường minh.
+- Hybrid lỗi fallback toàn request; hybrid trả rỗng ở một query chỉ fallback query đó. Embedding lỗi có thể chạy lexical-only; reranker lỗi giữ ranking trước rerank.
+- `isReadAliasReady()` kiểm tra alias tồn tại, không đọc watermark/kiểm tra coverage, freshness hay model revision.
+- Artifact ngoài Git `target/full-reindex-watermark.json` ghi generation `000002` READY, hoàn tất ngày 05/09/2026 16:14:12 UTC+7; GR1 `21.814`, GR2 `32.963`, tổng `54.777` active documents. Report được ghi sau L1/count check và alias activation trong coordinator.
+- `L0=L1` trên cả sáu partition trong artifact này: có evidence full scan local, chưa chứng minh case concurrent changes. Không dùng watermark lịch sử để xác nhận live alias hoặc staged/production.
+- Surefire XML ngày 13/10/2026: `90` tests, `0` failure/error, `3` skipped. Hai XML tháng 8 là lần chạy khác; không cộng thành một suite mới `92` tests.
+- Online A/B đã có contract, assignment, exposure/feedback và decision report; default disabled. Không có kết quả online thực tế được dùng để kết luận rollout trong tài liệu này.
+
+Không chạy lại Maven/benchmark, không reset connector/reindex và không gọi live hạ tầng trong lần cập nhật tài liệu này.
+
+## Checkpoint ONNX — đã pass tháng 8/2026
 
 - `docker compose config`: pin Elasticsearch/Kibana `8.19.20`, local bind và persistent volume hợp lệ.
 - Elasticsearch `8.19.20` và Kibana healthy tại `9200/5601`.
@@ -15,7 +27,7 @@ Ngày verify gần nhất: 2026-08-24.
 - Integration benchmark dùng production ONNX + Elasticsearch BM25/kNN/RRF đã ghi đủ hai report.
 - Integration test đã bắt và sửa hai lỗi adapter: `HEAD 404` false-positive readiness và pretty-printed bulk NDJSON.
 
-## Kết quả held-out test
+## Checkpoint ONNX — kết quả held-out test
 
 | Metric | Kết quả | Gate | Trạng thái |
 |---|---:|---:|---|
@@ -25,7 +37,7 @@ Ngày verify gần nhất: 2026-08-24.
 | Batch 153 query | 3.599 ms | ≤ 10.000 ms cho 172 | Pass |
 | Single-query warmed p95 | 1.092 ms | ≤ 500 ms | Fail |
 
-Kết luận: technical pipeline chạy end-to-end, nhưng `qualityGatePassed=false`. Giữ response mode `legacy`; có thể bật `shadow` để đo. Không bật `hybrid` cho người dùng.
+Kết luận tại checkpoint ONNX: technical pipeline chạy end-to-end nhưng `qualityGatePassed=false`; khi đó giữ `legacy`/`shadow`. Không dùng kết luận baseline lịch sử này để ghi đè gate full Phase 3 hoặc default dev hiện tại.
 
 ## Phase 2.9 — TEI embedding local
 
@@ -47,7 +59,7 @@ Kết luận: technical pipeline chạy end-to-end, nhưng `qualityGatePassed=fa
 | Batch 153 query | 5.885 ms | ≤ 10.000 ms cho 172 | Pass |
 | Single-query warmed p95 | 1.152 ms | ≤ 500 ms | Fail |
 
-Quyết định rollout: `qualityGatePassed=false`; giữ `legacy`, chưa tạo generation/full reindex catalog thật, chưa switch read alias và chưa gỡ ONNX fallback.
+Quyết định tại checkpoint 22/08/2026: `qualityGatePassed=false`; khi đó chưa full reindex/switch alias. ONNX được giữ là provider cấu hình thay thế, không phải fallback tự động khi TEI lỗi. Xem mục hiện trạng để biết evidence reindex local mới hơn.
 
 ## Phase 3 — local + staged-ready verification
 
@@ -64,11 +76,11 @@ Quyết định rollout: `qualityGatePassed=false`; giữ `legacy`, chưa tạo 
 - Full Maven suite: `70` test, `0` failure/error, `3` opt-in/conditional skip. `contextLoads` dùng cổng gRPC ngẫu nhiên để không xung đột service local.
 - Live smoke pass cho Elasticsearch `9200`, TEI embedding `8093` và TEI reranker `8094`.
 
-Kết luận: Phase 3 **Complete local + staged-ready**. Attribute/reranker vẫn là feature flag độc lập, mặc định tắt; wire contract tiếp tục trả `SUGGESTED` với Top-1 + Top-5, không có confidence auto-map.
+Kết luận benchmark: Phase 3 **Complete local + staged-ready**. Attribute/reranker có feature flag độc lập; hiện dev mặc định bật, property class mặc định tắt. Wire contract vẫn `SUGGESTED` với một Top-1 + tối đa bốn alternatives, không có confidence auto-map. Report đã lưu là closed-set synthetic benchmark với `875` vật tư và `153` query test, không phải số liệu production.
 
 ## Chưa verify/không được đánh dấu hoàn thành
 
-- Full reindex thật trên GR1/GR2 và L1 alias switch chưa chạy trong phiên này vì cần source DB credentials/runtime CDC đầy đủ.
+- Có watermark full reindex local GR1/GR2 ngày 05/09/2026, nhưng chưa xác nhận live alias/count/model/freshness hoặc rollout staged/UAT/production trong lần cập nhật tài liệu này.
 - Staged insert/update/delete đồng thời với full scan chưa chạy.
 - Dev/UAT security, TLS/credential hardening, dashboard và alert chưa triển khai.
 - Golden vector SentenceTransformers độc lập chưa được commit; runtime checksum, dimension và L2 đã verify.

@@ -72,11 +72,40 @@ if (-not ($plugins | Where-Object { $_.class -eq 'io.debezium.connector.sqlserve
     throw 'Kafka Connect is reachable, but the Debezium SQL Server connector plugin is missing.'
 }
 
+function Remove-RetiredConnector {
+    param([Parameter(Mandatory)][string]$Name)
+
+    $encodedName = [Uri]::EscapeDataString($Name)
+    try {
+        Invoke-RestMethod -Method Get -Uri "$ConnectUrl/connectors/$encodedName" | Out-Null
+    } catch {
+        $statusCode = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 0 }
+        if ($statusCode -eq 404) { return }
+        throw
+    }
+    if ($PSCmdlet.ShouldProcess($Name, 'Delete retired connector (offsets/LSN belong to the previous SQL Server node)')) {
+        Invoke-RestMethod -Method Delete -Uri "$ConnectUrl/connectors/$encodedName" | Out-Null
+        Write-Host "Removed retired connector $Name"
+    }
+}
+
 foreach ($source in $sources) {
     $prefix = $source.credentialPrefix
+    # Connector cu luu offset (LSN) cua SQL Server node truoc; LSN do khong ton tai tren node moi nen
+    # task se FAILED "Unable to get last available log position". Ten connector moi = offset sach.
+    foreach ($retired in @($source.retiredConnectorNames)) {
+        if (-not [string]::IsNullOrWhiteSpace($retired)) { Remove-RetiredConnector -Name $retired }
+    }
     $connector = Get-Content -LiteralPath $TemplatePath -Raw -Encoding utf8 | ConvertFrom-Json
     $connector.name = $source.connectorName
-    $connector.config.'database.hostname' = Get-RequiredEnvironmentValue "${prefix}_DB_HOST"
+    $hostOverride = [Environment]::GetEnvironmentVariable("${prefix}_DB_HOST")
+    $connector.config.'database.hostname' = if (-not [string]::IsNullOrWhiteSpace($hostOverride)) {
+        $hostOverride
+    } elseif (-not [string]::IsNullOrWhiteSpace($source.databaseHost)) {
+        $source.databaseHost
+    } else {
+        throw "Missing environment variable: ${prefix}_DB_HOST (and no databaseHost in sources.json)"
+    }
     $connector.config.'database.port' = if ([Environment]::GetEnvironmentVariable("${prefix}_DB_PORT")) {
         [Environment]::GetEnvironmentVariable("${prefix}_DB_PORT")
     } else {

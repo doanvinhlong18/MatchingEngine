@@ -1,5 +1,7 @@
 # Schema dữ liệu cho Material Goods Matching Engine
 
+> Đối chiếu code ngày 14/10/2026. Schema mock ở mục 1–6 là đề xuất dữ liệu; contract gRPC hiện hành ở mục 7. Xem [hiện trạng và evidence](README.md).
+
 > Mục tiêu: nếu không còn truy cập database thật, nhóm vẫn có thể tự mock catalog và generate dữ liệu test đúng cấu trúc.
 
 ## 1. Bộ dữ liệu tối thiểu
@@ -180,7 +182,9 @@ Có thể bổ sung `repositoryId`, `reponsitoryAccount`, `revenueAccount`, `exp
 Query open-set dùng:
 
 ```json
-"expectedMaterialGoodsId": null
+{
+  "expectedMaterialGoodsId": null
+}
 ```
 
 Nghĩa là mô tả hợp lệ nhưng catalog không có vật tư tương ứng.
@@ -212,38 +216,84 @@ Chỉ cần khi muốn đánh giá lựa chọn thật hoặc phát triển pers
 }
 ```
 
-## 7. Input và output API
+## 7. Input và output gRPC hiện hành
 
-Input tối thiểu:
+Nguồn contract: `src/main/proto/material_matching.proto`. Engine có hai unary RPC `Match` và `SubmitFeedback`, không có REST matching endpoint trong repo này. Các JSON bên dưới minh họa protobuf JSON, không phải schema mock hay response REST của BE.
+
+Metadata bắt buộc cho datasource: `routing-key: 133_1` (hoặc `133_2`, `200_1`, `200_2`). `routingKey` không nằm trong message body.
+
+### 7.1. MatchRequest
 
 ```json
 {
-  "routingKey": "133_1",
   "companyId": "8b474b21-f215-4dd6-a353-9bdf18139001",
-  "descriptions": ["but bi tl xanh 0.5mm"]
+  "descriptions": ["but bi tl xanh 0.5mm"],
+  "userId": "user-example",
+  "sourceSystem": "ebweb",
+  "experimentKey": "invoice-or-draft-stable-key"
 }
 ```
 
-Output rút gọn:
+`experimentKey` là field additive/optional. Caller cần gửi key ổn định nếu tham gia A/B; thiếu key thì request vẫn theo global mode bình thường.
+
+### 7.2. MatchResponse rút gọn
 
 ```json
 {
-  "status": "SUGGESTED",
-  "confidence": 0.97,
-  "matched": {
-    "materialGoodsId": "1d58d39c-4bb4-4fb0-a3a5-b7ecb6eaf001",
-    "code": "TL027-X",
-    "name": "Bút bi Thiên Long TL-027 màu xanh 0.5 mm",
-    "score": 0.97
-  },
-  "candidates": []
+  "results": {
+    "but bi tl xanh 0.5mm": {
+      "status": "SUGGESTED",
+      "confidence": 0.97,
+      "matched": {
+        "score": 0.97,
+        "rows": [
+          {
+            "materialGoodsId": "1d58d39c-4bb4-4fb0-a3a5-b7ecb6eaf001",
+            "materialGoodsCode": "TL027-X",
+            "materialGoodsName": "Bút bi Thiên Long TL-027 màu xanh 0.5 mm",
+            "unitId": "6cfbeab8-67d4-4379-af15-3fa44e264001",
+            "unitName": "Cái",
+            "convertRate": 1,
+            "mainUnit": true
+          }
+        ]
+      },
+      "candidates": [],
+      "evaluationExposureId": "",
+      "evaluationRequired": false
+    }
+  }
 }
 ```
 
-- `matched` là Top-1.
-- `candidates` chứa tối đa 4 kết quả tiếp theo.
+- `results` là map keyed bằng raw description, không phải list theo index; mô tả trùng trong cùng request dùng chung result/exposure. Caller muốn list theo dòng phải map lại bằng key.
+- `matched` là group Top-1; `rows` giữ tất cả đơn vị tính của cùng vật tư, không phải các candidate khác nhau.
+- `candidates` chứa tối đa 4 group tương tự, tổng cộng tối đa 5 vật tư.
 - `confidence` là điểm ranking, không phải xác suất tuyệt đối.
-- API thật truyền `routingKey` bằng gRPC metadata.
+- Có candidate thì Engine trả `SUGGESTED`, không tự trả `AUTO_MATCHED` theo confidence. Empty description/catalog trả `UNMATCHED`; UUID company sai định dạng gây lỗi RPC.
+- Ngoài experiment, exposure ID rỗng/required false (protobuf JSON có thể omit field default). Trong experiment, non-exact có candidate yêu cầu rating; không trả variant về client.
+- `MaterialGoodsRow` còn có repository/account/formula/order fields; tên protobuf `reponsitory_account` giữ nguyên lỗi chính tả để tương thích DTO.
+
+### 7.3. MappingFeedbackRequest
+
+```json
+{
+  "companyId": "8b474b21-f215-4dd6-a353-9bdf18139001",
+  "userId": "user-example",
+  "invoiceId": "invoice-example",
+  "externalItemId": "invoice-line-example",
+  "rawInput": "but bi tl xanh 0.5mm",
+  "selectedMaterialGoodsId": "1d58d39c-4bb4-4fb0-a3a5-b7ecb6eaf001",
+  "presentedCandidates": ["1d58d39c-4bb4-4fb0-a3a5-b7ecb6eaf001"],
+  "evaluationExposureId": "exposure-id-returned-by-match",
+  "feedbackEventId": "invoice-line-save-version-stable-key",
+  "top1Rating": "CORRECT"
+}
+```
+
+Gửi sau khi transaction chứng từ commit. `presentedCandidates` phải chứa Top-1 và candidate IDs đúng thứ tự đã hiển thị; không chỉ gửi alternatives. `top1Rating` có `TOP1_RATING_UNSPECIFIED`, `CORRECT`, `INCORRECT`; report primary chỉ nhận rating hợp lệ và candidate list khớp exposure. Engine tính selected rank từ vị trí ID trong list, không nhận `selectedRank` hoặc `top1Correct` của mock schema mục 6.
+
+Feedback history vẫn ghi raw input và ID nghiệp vụ vào SQL; chỉ evaluation JSONL được HMAC privacy. ACK `success=true` có thể chỉ nghĩa evaluation logged khi history save lỗi, không bảo đảm hai nơi cùng ghi hoặc SQL history dedup. Chi tiết nằm trong [online evaluation](online-semantic-search-evaluation.md).
 
 ## 8. Cách tự generate query
 
@@ -284,7 +334,7 @@ Khoảng 10-20% query nên là open-set để kiểm tra trường hợp catalog
 
 ## 10. Hiện trạng và khó khăn
 
-Hiện project đã có catalog/index local 54.777 vật tư, benchmark train/dev/test và schema alias/feedback.
+Artifact ngoài Git `target/full-reindex-watermark.json` ghi generation `000002` đạt READY ngày 05/09/2026, với `54.777` active documents (GR1 `21.814`, GR2 `32.963`). Đây là snapshot lịch sử local, không xác nhận count/alias runtime hiện tại. Benchmark committed dùng catalog giả `875` vật tư và train/dev/test `556/166/153`, không dùng trực tiếp catalog `54.777` để báo Accuracy@1.
 
 Khó khăn khi tự sinh dữ liệu:
 

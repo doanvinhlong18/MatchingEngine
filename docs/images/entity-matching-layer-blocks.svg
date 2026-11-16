@@ -1,0 +1,173 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1720" height="1840" viewBox="0 0 1720 1840" role="img" aria-labelledby="diagram-title diagram-description">
+  <title id="diagram-title">Entity Matching: 10 tầng từ raw data đến Python serving</title>
+  <desc id="diagram-description">Ba khối Data and Label Factory, Offline Learning, Online Serving. Mỗi block ghi nhiệm vụ, công nghệ và đầu ra. Feedback quay lại QA.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M 0 1 L 10 6 L 0 11 Z" fill="#5B6A83" />
+    </marker>
+    <marker id="feedback" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M 0 1 L 10 6 L 0 11 Z" fill="#C17B13" />
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1720" height="1840" fill="#F5F7FC" rx="0" />
+  <text x="60" y="59" fill="#18243B" font-size="38" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">ENTITY MATCHING</text>
+  <text x="60" y="94" fill="#5B6A83" font-size="24" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">Kiến trúc block từ raw VTHH đến model mapping</text>
+  <text x="1600" y="54" fill="#3569DD" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="end">THIẾT KẾ ĐỀ XUẤT / MVP</text>
+  <text x="1600" y="88" fill="#5B6A83" font-size="16" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="end">10 tầng · 3 khối vận hành</text>
+  <text x="60" y="126" fill="#5B6A83" font-size="16" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">Dữ liệu có provenance  /  Nhãn có QA  /  Model có version</text>
+  <rect x="40" y="150" width="1600" height="800" fill="#EDF3FE" rx="22" stroke="#DCE4F1" stroke-width="1" />
+  <text x="80" y="188" fill="#3569DD" font-size="18" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">01 / DATA &amp; LABEL FACTORY</text>
+  <text x="1600" y="188" fill="#5B6A83" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="end">Raw → chuẩn hóa → tạo cặp → nhãn → review → snapshot</text>
+  <rect x="40" y="980" width="1600" height="360" fill="#F2EEFC" rx="22" stroke="#DCE4F1" stroke-width="1" />
+  <text x="80" y="1018" fill="#7953CA" font-size="18" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">02 / OFFLINE LEARNING</text>
+  <text x="1600" y="1018" fill="#5B6A83" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="end">Training và evaluation tách khỏi request serving</text>
+  <rect x="40" y="1400" width="1600" height="360" fill="#EAF6F2" rx="22" stroke="#DCE4F1" stroke-width="1" />
+  <text x="80" y="1438" fill="#13866C" font-size="18" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">03 / ONLINE SERVING</text>
+  <text x="1600" y="1438" fill="#5B6A83" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="end">Python thay TEI · giữ Java/gRPC và Elasticsearch</text>
+  <polyline points="520,355 620,355" fill="none" stroke="#5B6A83" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)" />
+  <polyline points="1060,355 1160,355" fill="none" stroke="#5B6A83" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)" />
+  <polyline points="1380,480 1380,600" fill="none" stroke="#5B6A83" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)" />
+  <polyline points="1160,725 1060,725" fill="none" stroke="#5B6A83" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)" />
+  <polyline points="620,725 520,725" fill="none" stroke="#5B6A83" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)" />
+  <polyline points="300,850 300,930 430,930 430,1045" fill="none" stroke="#5B6A83" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)" />
+  <polyline points="780,1170 900,1170" fill="none" stroke="#5B6A83" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)" />
+  <polyline points="1250,1295 1250,1370 430,1370 430,1465" fill="none" stroke="#5B6A83" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)" />
+  <polyline points="780,1590 900,1590" fill="none" stroke="#5B6A83" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)" />
+  <polyline points="1600,1590 1670,1590 1670,900 840,900 840,850" fill="none" stroke="#C17B13" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#feedback)" stroke-dasharray="9 7" />
+  <rect x="80" y="230" width="440" height="250" fill="#FFFFFF" rx="16" stroke="#DBE3F1" stroke-width="1" />
+  <rect x="80" y="245" width="5" height="220" fill="#3569DD" rx="2" />
+  <rect x="98" y="248" width="46" height="34" fill="#3569DD" rx="8" />
+  <text x="121" y="272" fill="#FFFFFF" font-size="18" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="middle">L0</text>
+  <text x="160" y="265" fill="#18243B" font-size="20" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">TIẾP NHẬN DỮ LIỆU</text>
+  <text x="102" y="318" fill="#5B6A83" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">Import · quyền dùng · giữ nguyên raw</text>
+  <text x="102" y="347" fill="#3569DD" font-size="11" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">CÔNG NGHỆ</text>
+  <rect x="100" y="358" width="400" height="53" fill="#F3F6FB" rx="8" />
+  <text x="112" y="379" fill="#18243B" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">Python CLI · CSV / JSONL / XLSX</text>
+  <text x="112" y="401" fill="#18243B" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">SHA-256 · immutable raw files</text>
+  <text x="102" y="438" fill="#5B6A83" font-size="11" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">ĐẦU RA</text>
+  <text x="102" y="461" fill="#18243B" font-size="16" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">Raw snapshot + ingest manifest</text>
+  <rect x="620" y="230" width="440" height="250" fill="#FFFFFF" rx="16" stroke="#DBE3F1" stroke-width="1" />
+  <rect x="620" y="245" width="5" height="220" fill="#3569DD" rx="2" />
+  <rect x="638" y="248" width="46" height="34" fill="#3569DD" rx="8" />
+  <text x="661" y="272" fill="#FFFFFF" font-size="18" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="middle">L1</text>
+  <text x="700" y="265" fill="#18243B" font-size="20" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">CHUẨN HÓA &amp;</text>
+  <text x="700" y="290" fill="#18243B" font-size="20" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">TRÍCH THUỘC TÍNH</text>
+  <text x="642" y="318" fill="#5B6A83" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">Profile · normalize · lineage / split</text>
+  <text x="642" y="347" fill="#3569DD" font-size="11" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">CÔNG NGHỆ</text>
+  <rect x="640" y="358" width="400" height="53" fill="#F3F6FB" rx="8" />
+  <text x="652" y="379" fill="#18243B" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">pandas · Pydantic</text>
+  <text x="652" y="401" fill="#18243B" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">Regex · domain config</text>
+  <text x="642" y="438" fill="#5B6A83" font-size="11" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">ĐẦU RA</text>
+  <text x="642" y="461" fill="#18243B" font-size="16" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">Entities + quality report</text>
+  <rect x="1160" y="230" width="440" height="250" fill="#FFFFFF" rx="16" stroke="#DBE3F1" stroke-width="1" />
+  <rect x="1160" y="245" width="5" height="220" fill="#3569DD" rx="2" />
+  <rect x="1178" y="248" width="46" height="34" fill="#3569DD" rx="8" />
+  <text x="1201" y="272" fill="#FFFFFF" font-size="18" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="middle">L2</text>
+  <text x="1240" y="265" fill="#18243B" font-size="20" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">TẠO CẶP ỨNG VIÊN</text>
+  <text x="1182" y="318" fill="#5B6A83" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">Tìm các cặp đáng xét · không tự gán nhãn</text>
+  <text x="1182" y="347" fill="#3569DD" font-size="11" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">CÔNG NGHỆ</text>
+  <rect x="1180" y="358" width="400" height="53" fill="#F3F6FB" rx="8" />
+  <text x="1192" y="379" fill="#18243B" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">Elasticsearch BM25 / vector</text>
+  <text x="1192" y="401" fill="#18243B" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">Sentence Transformers · frozen encoder</text>
+  <text x="1182" y="438" fill="#5B6A83" font-size="11" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">ĐẦU RA</text>
+  <text x="1182" y="461" fill="#18243B" font-size="16" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">Candidate groups + evidence</text>
+  <rect x="1160" y="600" width="440" height="250" fill="#FFFFFF" rx="16" stroke="#DBE3F1" stroke-width="1" />
+  <rect x="1160" y="615" width="5" height="220" fill="#7953CA" rx="2" />
+  <rect x="1178" y="618" width="46" height="34" fill="#7953CA" rx="8" />
+  <text x="1201" y="642" fill="#FFFFFF" font-size="18" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="middle">L3</text>
+  <text x="1240" y="635" fill="#18243B" font-size="20" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">ĐỀ XUẤT NHÃN &amp;</text>
+  <text x="1240" y="660" fill="#18243B" font-size="20" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">AUGMENTATION</text>
+  <text x="1182" y="688" fill="#5B6A83" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">Weak labels · sinh và kiểm tra biến thể</text>
+  <text x="1182" y="717" fill="#7953CA" font-size="11" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">CÔNG NGHỆ</text>
+  <rect x="1180" y="728" width="400" height="53" fill="#F3F6FB" rx="8" />
+  <text x="1192" y="749" fill="#18243B" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">Python LFs · LLM adapter · validator</text>
+  <text x="1192" y="771" fill="#18243B" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">Ý tưởng LEMONADE · Snorkel tùy chọn</text>
+  <text x="1182" y="808" fill="#5B6A83" font-size="11" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">ĐẦU RA</text>
+  <text x="1182" y="831" fill="#18243B" font-size="16" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">Weak proposals + synthetic lineage</text>
+  <rect x="620" y="600" width="440" height="250" fill="#FFFFFF" rx="16" stroke="#DBE3F1" stroke-width="1" />
+  <rect x="620" y="615" width="5" height="220" fill="#C17B13" rx="2" />
+  <rect x="638" y="618" width="46" height="34" fill="#C17B13" rx="8" />
+  <text x="661" y="642" fill="#FFFFFF" font-size="18" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="middle">L4</text>
+  <text x="700" y="635" fill="#18243B" font-size="20" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">REVIEW &amp; KIỂM SOÁT</text>
+  <text x="700" y="660" fill="#18243B" font-size="20" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">CHẤT LƯỢNG</text>
+  <text x="642" y="688" fill="#5B6A83" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">Human review · adjudication · random audit</text>
+  <text x="642" y="717" fill="#C17B13" font-size="11" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">CÔNG NGHỆ</text>
+  <rect x="640" y="728" width="400" height="53" fill="#F3F6FB" rx="8" />
+  <text x="652" y="749" fill="#18243B" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">Streamlit UI · FastAPI</text>
+  <text x="652" y="771" fill="#18243B" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">PostgreSQL · label revisions</text>
+  <text x="642" y="808" fill="#5B6A83" font-size="11" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">ĐẦU RA</text>
+  <text x="642" y="831" fill="#18243B" font-size="16" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">Verified labels + QA report</text>
+  <rect x="80" y="600" width="440" height="250" fill="#FFFFFF" rx="16" stroke="#DBE3F1" stroke-width="1" />
+  <rect x="80" y="615" width="5" height="220" fill="#13866C" rx="2" />
+  <rect x="98" y="618" width="46" height="34" fill="#13866C" rx="8" />
+  <text x="121" y="642" fill="#FFFFFF" font-size="18" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="middle">L5</text>
+  <text x="160" y="635" fill="#18243B" font-size="20" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">KHÓA DATASET</text>
+  <text x="160" y="660" fill="#18243B" font-size="20" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">THEO VERSION / RUN</text>
+  <text x="102" y="688" fill="#5B6A83" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">Kiểm tra leakage · export bất biến</text>
+  <text x="102" y="717" fill="#13866C" font-size="11" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">CÔNG NGHỆ</text>
+  <rect x="100" y="728" width="400" height="53" fill="#F3F6FB" rx="8" />
+  <text x="112" y="749" fill="#18243B" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">JSONL / Parquet · PyArrow</text>
+  <text x="112" y="771" fill="#18243B" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">Manifest · hashes · split invariants</text>
+  <text x="102" y="808" fill="#5B6A83" font-size="11" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">ĐẦU RA</text>
+  <text x="102" y="831" fill="#18243B" font-size="16" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">Gold / Silver / Unlabeled snapshots</text>
+  <rect x="80" y="1045" width="700" height="250" fill="#FFFFFF" rx="16" stroke="#DBE3F1" stroke-width="1" />
+  <rect x="80" y="1060" width="5" height="220" fill="#7953CA" rx="2" />
+  <rect x="98" y="1063" width="46" height="34" fill="#7953CA" rx="8" />
+  <text x="121" y="1087" fill="#FFFFFF" font-size="18" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="middle">L6</text>
+  <text x="160" y="1080" fill="#18243B" font-size="20" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">TRAINING BÁN GIÁM SÁT</text>
+  <text x="102" y="1133" fill="#5B6A83" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">Warm-start → teacher–student · Gold + Silver + Unlabeled</text>
+  <text x="102" y="1162" fill="#7953CA" font-size="11" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">CÔNG NGHỆ</text>
+  <rect x="100" y="1173" width="660" height="53" fill="#F3F6FB" rx="8" />
+  <text x="112" y="1194" fill="#18243B" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">PyTorch · Transformers · EMA teacher</text>
+  <text x="112" y="1216" fill="#18243B" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">MLflow · dataset và config đã khóa</text>
+  <text x="102" y="1253" fill="#5B6A83" font-size="11" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">ĐẦU RA</text>
+  <text x="102" y="1276" fill="#18243B" font-size="16" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">Candidate model + tokenizer + artifact manifest</text>
+  <rect x="900" y="1045" width="700" height="250" fill="#FFFFFF" rx="16" stroke="#DBE3F1" stroke-width="1" />
+  <rect x="900" y="1060" width="5" height="220" fill="#7953CA" rx="2" />
+  <rect x="918" y="1063" width="46" height="34" fill="#7953CA" rx="8" />
+  <text x="941" y="1087" fill="#FFFFFF" font-size="18" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="middle">L7</text>
+  <text x="980" y="1080" fill="#18243B" font-size="20" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">ĐÁNH GIÁ &amp; DUYỆT MODEL</text>
+  <text x="922" y="1133" fill="#5B6A83" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">Baseline · held-out test · quality / latency / release gates</text>
+  <text x="922" y="1162" fill="#7953CA" font-size="11" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">CÔNG NGHỆ</text>
+  <rect x="920" y="1173" width="660" height="53" fill="#F3F6FB" rx="8" />
+  <text x="932" y="1194" fill="#18243B" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">scikit-learn · pandas · pytest</text>
+  <text x="932" y="1216" fill="#18243B" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">MLflow tracking / registry · approval</text>
+  <text x="922" y="1253" fill="#5B6A83" font-size="11" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">ĐẦU RA</text>
+  <text x="922" y="1276" fill="#18243B" font-size="16" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">Evaluation report + promotion decision</text>
+  <rect x="80" y="1465" width="700" height="250" fill="#FFFFFF" rx="16" stroke="#DBE3F1" stroke-width="1" />
+  <rect x="80" y="1480" width="5" height="220" fill="#13866C" rx="2" />
+  <rect x="98" y="1483" width="46" height="34" fill="#13866C" rx="8" />
+  <text x="121" y="1507" fill="#FFFFFF" font-size="18" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="middle">L8</text>
+  <text x="160" y="1500" fill="#18243B" font-size="20" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">PYTHON MODEL SERVICE</text>
+  <text x="102" y="1553" fill="#5B6A83" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">Embed · score pairs · tích hợp Java/gRPC + Elasticsearch</text>
+  <text x="102" y="1582" fill="#13866C" font-size="11" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">CÔNG NGHỆ</text>
+  <rect x="100" y="1593" width="660" height="53" fill="#F3F6FB" rx="8" />
+  <text x="112" y="1614" fill="#18243B" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">FastAPI · Uvicorn · Sentence Transformers / PyTorch</text>
+  <text x="112" y="1636" fill="#18243B" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">Frozen embedding encoder + trained pair matcher</text>
+  <text x="102" y="1673" fill="#5B6A83" font-size="11" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">ĐẦU RA</text>
+  <text x="102" y="1696" fill="#18243B" font-size="16" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">Versioned inference API · thay TEI trong target runtime</text>
+  <rect x="900" y="1465" width="700" height="250" fill="#FFFFFF" rx="16" stroke="#DBE3F1" stroke-width="1" />
+  <rect x="900" y="1480" width="5" height="220" fill="#13866C" rx="2" />
+  <rect x="918" y="1483" width="46" height="34" fill="#13866C" rx="8" />
+  <text x="941" y="1507" fill="#FFFFFF" font-size="18" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="middle">L9</text>
+  <text x="980" y="1500" fill="#18243B" font-size="20" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">FEEDBACK &amp; GIÁM SÁT</text>
+  <text x="922" y="1553" fill="#5B6A83" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">Thu evidence · phân tích lỗi / drift · tạo review tasks</text>
+  <text x="922" y="1582" fill="#13866C" font-size="11" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">CÔNG NGHỆ</text>
+  <rect x="920" y="1593" width="660" height="53" fill="#F3F6FB" rx="8" />
+  <text x="932" y="1614" fill="#18243B" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">Java logs / Micrometer · Python logs</text>
+  <text x="932" y="1636" fill="#18243B" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">PostgreSQL · exposure và model versions</text>
+  <text x="922" y="1673" fill="#5B6A83" font-size="11" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">ĐẦU RA</text>
+  <text x="922" y="1696" fill="#18243B" font-size="16" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">Review tasks + drift / error reports</text>
+  <text x="570" y="337" fill="#5B6A83" font-size="12" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="middle">entities</text>
+  <text x="1110" y="337" fill="#5B6A83" font-size="12" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="middle">Top-K</text>
+  <text x="1110" y="707" fill="#5B6A83" font-size="12" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="middle">audit</text>
+  <text x="570" y="707" fill="#5B6A83" font-size="12" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="middle">duyệt</text>
+  <text x="840" y="1150" fill="#5B6A83" font-size="12" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="middle">checkpoint</text>
+  <text x="840" y="1570" fill="#5B6A83" font-size="12" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="middle">events</text>
+  <text x="1402" y="545" fill="#5B6A83" font-size="13" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">candidates</text>
+  <text x="840" y="1359" fill="#7953CA" font-size="14" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="middle">Approved model + decision policy</text>
+  <text x="1240" y="885" fill="#C17B13" font-size="15" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="middle">Feedback → review · KHÔNG auto-train</text>
+  <text x="60" y="1804" fill="#3569DD" font-size="13" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="600" text-anchor="start">GUARDRAILS</text>
+  <text x="190" y="1804" fill="#5B6A83" font-size="16" font-family="Segoe UI, DejaVu Sans, sans-serif" font-weight="400" text-anchor="start">Gold test độc lập  ·  Version dữ liệu / model  ·  Feedback phải qua QA</text>
+</svg>

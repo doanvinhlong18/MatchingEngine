@@ -14,6 +14,29 @@
           "type": "custom",
           "tokenizer": "standard",
           "filter": ["lowercase", "asciifolding"]
+        },
+        "material_vi_analyzer": {
+          "type": "custom",
+          "tokenizer": "standard",
+          "filter": ["lowercase"]
+        },
+        "material_vi_bigram_analyzer": {
+          "type": "custom",
+          "tokenizer": "standard",
+          "filter": ["lowercase", "material_bigram"]
+        },
+        "material_bigram_analyzer": {
+          "type": "custom",
+          "tokenizer": "standard",
+          "filter": ["lowercase", "asciifolding", "material_bigram"]
+        }
+      },
+      "filter": {
+        "material_bigram": {
+          "type": "shingle",
+          "min_shingle_size": 2,
+          "max_shingle_size": 2,
+          "output_unigrams": false
         }
       }
     }
@@ -36,7 +59,10 @@
         "type": "text",
         "analyzer": "material_text_analyzer",
         "fields": {
-          "raw": {"type": "keyword", "normalizer": "material_keyword_normalizer"}
+          "raw": {"type": "keyword", "normalizer": "material_keyword_normalizer"},
+          "vi": {"type": "text", "analyzer": "material_vi_analyzer"},
+          "vi_bigram": {"type": "text", "analyzer": "material_vi_bigram_analyzer"},
+          "bigram": {"type": "text", "analyzer": "material_bigram_analyzer"}
         }
       },
       "materialGoodsType": {"type": "integer"},

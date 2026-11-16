@@ -1,7 +1,7 @@
 # Material Goods Matching — System Diagrams
 
-> Cập nhật: 2026-08-24
-> Các sơ đồ 1–4 mô tả runtime matching. Sơ đồ 5 mô tả CDC/indexing; sơ đồ 8 là hybrid baseline và sơ đồ 9 gồm TEI embedding cùng Phase 3 reranker đã pass local gate nhưng chưa rollout.
+> Cập nhật theo code: 2026-10-14
+> Sơ đồ 1 mô tả các nhánh runtime; 2–4 chi tiết nhánh legacy/tích hợp; 5 và 8 mô tả CDC/reindex; 9 là TEI hybrid hiện có, 10 là online A/B. Xem [hiện trạng và evidence](README.md).
 
 ## 1. Kiến trúc runtime hiện tại
 
@@ -12,26 +12,34 @@ flowchart LR
     DBT["dbtservice"]
     MMS["Material Matching Service"]
     SQL[("SQL Server")]
+    ES[("Elasticsearch")]
+    EMB["TEI embedding :8093"]
+    RERANK["TEI reranker :8094"]
 
     FE -->|"REST: auto-fill / combo-box"| BE
     BE -->|"gRPC: FindMaterialGoodsByNames"| DBT
     DBT -->|"gRPC: Match"| MMS
-    MMS -->|"candidate pool + unit rows"| SQL
+    MMS -->|"legacy / fallback: pool + unit rows"| SQL
+    MMS -->|"hybrid: BM25 + kNN"| ES
+    MMS -->|"query embedding"| EMB
+    MMS -->|"ambiguous non-exact shortlist"| RERANK
 
     SQL -.->|"MaterialAlias / MappingHistory nếu đã migrate"| MMS
 ```
 
-Elasticsearch, ONNX baseline, TEI embedding và Phase 3 attribute/reranker đều có sau feature flag. Phase 3 đã pass local held-out gate; response vẫn đi nhánh legacy và hybrid chỉ được chạy shadow cho tới khi Phase 2 staged full reindex/read alias hoàn tất. Không tự viết ML Service.
+Profile `dev` hiện mặc định `HYBRID`, TEI embedding, attributes/reranker/indexer/normalizer bật; property class mặc định search tắt/`LEGACY`, production chưa bật semantic tường minh. Hybrid lỗi fallback toàn request; hybrid trả rỗng ở riêng một query thì chỉ query đó fallback. ONNX là provider cấu hình thay thế, không tự chuyển khi TEI lỗi. Không tự viết ML Service.
+
+Request readiness chỉ kiểm tra read alias tồn tại. Local có artifact reindex generation `000002` READY ngày 05/09/2026, tổng `54.777` active documents; artifact ngoài Git này không xác nhận alias hiện còn healthy hoặc staged/production đã rollout.
 
 Vai trò:
 
 - FE gửi mô tả và hiển thị Top-1/Top-K.
 - BE giữ REST contract cho FE và ghép candidate vào API combo-box generic.
 - dbtservice chuyển context/protobuf và giữ cả matched/candidates.
-- Material Matching Service chấm điểm lexical và quyết định thứ tự.
+- Material Matching Service chọn legacy/hybrid, normalize, xếp hạng, fallback và evaluation telemetry.
 - SQL Server là nguồn dữ liệu VTHH thật.
 
-## 2. Luồng auto-fill hàng loạt
+## 2. Luồng auto-fill hàng loạt — chi tiết nhánh legacy
 
 ```mermaid
 sequenceDiagram
@@ -61,6 +69,8 @@ sequenceDiagram
 ```
 
 Candidate không bị trộn vào mảng unit rows trả cho luồng auto-fill. Nếu trộn, FE có thể hiểu candidate là đơn vị tính khác của cùng một VTHH.
+
+Ở nhánh hybrid, Engine lấy candidate và unit rows từ document Elasticsearch thay cho candidate pool/resolve SQL. Đường tích hợp FE/BE/dbtservice ở sơ đồ là contract đã ghi nhận trước đây; cần xác nhận branch/deployment riêng, không suy ra end-to-end đang chạy chỉ từ repo Engine.
 
 ## 3. Luồng mở combo-box để chọn lại
 
@@ -103,7 +113,7 @@ flowchart TD
     SEARCH --> FILTER["Lọc normal list và candidate<br/>theo text đã gõ"]
 ```
 
-## 4. Pipeline lexical đang chạy
+## 4. Pipeline lexical — LEGACY, SHADOW response và fallback
 
 ```mermaid
 flowchart TD
@@ -328,7 +338,7 @@ flowchart LR
     RR --> HTK["Top-1 + Top-K"]
 ```
 
-Kafka/Connect/UI local, live GR1/GR2 connector và normalizer trong mục 5 đã chạy; chúng chưa tham gia request-path matching hiện tại. Full Phase 3 attribute/reranker đã pass local held-out gate với shortlist `5`, margin `0,01`. Dev/UAT security, monitoring và staged full reindex/read-alias rollout vẫn chưa hoàn thành.
+Kafka/CDC/normalizer/indexer chạy nền, không nằm trực tiếp trên request path; request hybrid đọc Elasticsearch và gọi TEI. Full Phase 3 pass local held-out gate với shortlist `5`, margin `0,01`. Dev/UAT security, monitoring và staged rollout cần kiểm chứng riêng.
 
 ## 6. Contract xuyên các tầng
 
@@ -422,9 +432,9 @@ sequenceDiagram
     C->>ES: Validate count/dimension and atomic switch read alias
 ```
 
-Ở checkpoint hiện tại Phase 3 local quality gate đã pass, nhưng read alias của catalog thật chưa switch và staged full reindex chưa chạy. Runtime response vẫn phải giữ `legacy` hoặc `shadow`.
+Sơ đồ ONNX trên là baseline lịch sử; dev hiện dùng TEI ở sơ đồ 9. Artifact local READY ngày 05/09/2026 được ghi sau L1/count check và alias activation; không dùng artifact lịch sử thay cho kiểm tra staged hoặc live alias. Môi trường mới bootstrap `LEGACY`, kiểm tra READY/coverage rồi shadow trước rollout.
 
-## 9. Kiến trúc đích — hai TEI service
+## 9. Kiến trúc TEI hiện có — hai service độc lập
 
 ```mermaid
 flowchart LR
@@ -469,3 +479,42 @@ Quy tắc chuyển đổi:
 - Đổi reranker không cần reindex nhưng phải chạy lại evaluation và rollout bằng feature flag.
 - Reranker chỉ sắp lại shortlist liên quan; response vẫn là `SUGGESTED` với Top-1 + Top-5, không dùng confidence để auto-map.
 - ONNX chỉ được gỡ sau khi TEI pass golden-vector parity, accuracy, latency, fallback và staged full-reindex.
+
+## 10. Online A/B evaluation — mặc định tắt
+
+```mermaid
+flowchart TD
+    REQ[Match + routing-key + experiment_key] --> ELIG{Flag / allowlist / source / key hợp lệ?}
+    ELIG -->|Không| GLOBAL[Global LEGACY / SHADOW / HYBRID]
+    ELIG -->|Có| READY{Read alias tồn tại?}
+    READY -->|Không hoặc check lỗi| GLOBAL
+    READY -->|Có| ASSIGN[SHA-256 salted sticky assignment]
+    ASSIGN --> CTRL[CONTROL: legacy]
+    ASSIGN --> TRT[TREATMENT: full Phase 3 hybrid]
+    TRT --> FAIL{Hybrid lỗi hoặc query rỗng?}
+    FAIL -->|Lỗi request| ALL[Legacy toàn request]
+    FAIL -->|Query rỗng| ROW[Legacy riêng query]
+    ALL --> FALL[TREATMENT_FALLBACK]
+    ROW --> FALL
+    FAIL -->|Không| EXP[Exposure cho unique raw description]
+    CTRL --> EXP
+    FALL --> EXP
+    EXP --> RES[Top-1 + tối đa 4 candidates + exposure/required]
+    EXP --> LOG[Privacy-safe stdout / rolling JSONL]
+```
+
+```mermaid
+sequenceDiagram
+    participant Caller as FE/BE/dbtservice integration
+    participant Engine as Matching Engine
+    participant Log as Evaluation JSONL
+    participant DB as MappingHistory SQL
+    Caller->>Caller: Thu rating + selected/presented IDs
+    Caller->>Caller: Commit chứng từ thành công
+    Caller->>Engine: SubmitFeedback(exposureId, eventId, rating, IDs)
+    Engine->>Log: HMAC-safe feedback event / dedup
+    Engine->>DB: Thử ghi raw input và ID nghiệp vụ
+    Engine-->>Caller: success nếu history save hoặc evaluation logged
+```
+
+Assignment dùng SHA-256 có salt; HMAC-SHA256 chỉ dùng cho định danh trong event privacy. Duplicate description cùng call dùng chung exposure; call mới có exposure mới. Exposure context/dedup chỉ là cache memory, không phải durable/shared state. UI rating và post-commit delivery là việc tích hợp ngoài Engine. Xem [online evaluation](online-semantic-search-evaluation.md) để biết cache loss, kill switch và decision gate.

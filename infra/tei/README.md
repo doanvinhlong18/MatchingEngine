@@ -1,5 +1,7 @@
 # TEI embedding and reranker local
 
+> Configuration checked on 2026-10-14. See [documentation status and evidence](../../docs/README.md).
+
 The local stack serves embedding on `8093` and Phase 3 reranking on `8094`. It does not change Matching Engine HTTP `8084` or gRPC `9095`.
 
 ## Pinned runtime
@@ -11,7 +13,7 @@ The local stack serves embedding on `8093` and Phase 3 reranking on `8094`. It d
 - Reranker mặc định giới hạn `2048` batch tokens để Candle warm-up ổn định trong memory limit `4g`; mức này vẫn đủ cho shortlist Phase 3 tối đa `20` candidate.
 - Reranker dùng tối đa `8` CPU để giữ warmed latency của cross-encoder trong quality gate; embedding vẫn giới hạn `4` CPU.
 - Persistent Docker volume keeps the Hugging Face model cache across restarts.
-- Local container defaults to 4 CPUs and 2 GB memory; override only through the uncommitted `.env`.
+- Embedding defaults to 4 CPUs/2 GB; reranker defaults to 8 CPUs/4 GB. Override through the uncommitted `.env`.
 
 Do not use `latest`, `main`, a production token or a production endpoint in this local stack.
 
@@ -36,9 +38,13 @@ Stop without deleting the model cache:
 
 ## Matching Engine configuration
 
-Keep runtime in legacy/shadow until parity, reindex and quality gates pass:
+The `dev` profile currently defaults to `HYBRID` with TEI embedding, attributes, reranker and indexer
+enabled. The properties class retains search-disabled/`LEGACY`/`local-onnx` defaults; production does
+not explicitly enable semantic search. For a fresh environment, explicitly keep `LEGACY` before
+reindex and use `SHADOW` after READY to compare results before serving hybrid:
 
 ```powershell
+$env:MATERIAL_SEARCH_ENABLED='true'
 $env:MATERIAL_SEARCH_EMBEDDING_ENABLED='true'
 $env:MATERIAL_SEARCH_EMBEDDING_PROVIDER='tei'
 $env:MATERIAL_SEARCH_EMBEDDING_ENDPOINT='http://localhost:8093'
@@ -58,6 +64,10 @@ Tune only on the dev split, then run the frozen held-out comparison:
 .\benchmark\scripts\evaluate-phase3.ps1 -EnforceGate
 ```
 
-Matching output remains `SUGGESTED` with Top-1 + Top-5; reranking does not introduce confidence-based auto-mapping.
+Matching output remains `SUGGESTED` with one Top-1 plus at most four alternatives. Default dev
+shortlist is 5, ambiguity margin is 0.01; exact Top-1 and shortlists with fewer than two candidates
+skip reranking. Reranking does not introduce confidence-based auto-mapping. TEI failure does not
+automatically switch the embedding provider to ONNX.
 
-If TEI is protected later, set `MATERIAL_SEARCH_EMBEDDING_TOKEN`; never commit the token to `.env`.
+If TEI is protected later, set `MATERIAL_SEARCH_EMBEDDING_TOKEN` and/or
+`MATERIAL_SEARCH_RERANKER_TOKEN`; never commit tokens to `.env`.

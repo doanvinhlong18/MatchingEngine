@@ -31,7 +31,7 @@ class HybridMaterialSearchServiceTest {
     private final AttributeExtractor extractor = new AttributeExtractor();
 
     @Test
-    void validatesAttributesBeforeRerankingAndReturnsOnlyAcceptedCandidates() {
+    void hardConflictIsDemotedBelowCompatibleCandidatesEvenWhenRerankerPrefersIt() {
         MaterialSearchProperties properties = properties(true, true);
         ElasticsearchMaterialStore store = store(branches(
             document("But gel FL-08 mau do 0,5 mm", "MG-1"),
@@ -40,15 +40,79 @@ class HybridMaterialSearchServiceTest {
         AtomicReference<RerankRequest> captured = new AtomicReference<>();
         RerankerClient reranker = requests -> {
             captured.set(requests.get(0));
-            return Collections.singletonList(RerankOutcome.success(Arrays.asList(0.2d, 0.9d)));
+            List<Double> scores = new java.util.ArrayList<>();
+            for (String text : requests.get(0).getTexts()) {
+                scores.add(text.contains("FL-09") ? 0.7d : text.contains("0,5") ? 0.6d : 0.9d);
+            }
+            return Collections.singletonList(RerankOutcome.success(scores));
         };
 
         List<HybridMaterialCandidate> result = service(properties, store, reranker)
             .search(COMPANY_ID, "test", Collections.singletonList(query("FL-08 but gel mau do 0,5 mm"))).get(0);
 
-        assertThat(captured.get().getTexts()).hasSize(2);
+        assertThat(captured.get().getTexts()).hasSize(3);
         assertThat(result).extracting(value -> value.getDocument().getMaterialGoodsCode())
-            .containsExactly("MG-3", "MG-1").doesNotContain("MG-2");
+            .containsExactly("MG-3", "MG-1", "MG-2");
+        assertThat(result.get(2).getAttributePenalty()).isGreaterThanOrEqualTo(0.3d);
+    }
+
+    @Test
+    void negativeHardPenaltyKeepsLegacyRemovalBehaviour() {
+        MaterialSearchProperties properties = properties(true, false);
+        properties.getAttributes().setHardPenalty(-1d);
+        ElasticsearchMaterialStore store = store(branches(
+            document("But bi FL-09 mau xanh 0,7 mm", "MG-2"),
+            document("But gel FL-08 mau do", "MG-3")));
+
+        List<HybridMaterialCandidate> result = service(properties, store, null)
+            .search(COMPANY_ID, "test", Collections.singletonList(query("FL-08 but gel mau do"))).get(0);
+
+        assertThat(result).extracting(value -> value.getDocument().getMaterialGoodsCode()).containsExactly("MG-3");
+    }
+
+    @Test
+    void sameTypeCandidateWithDifferentSizeStaysInSuggestionList() {
+        // Live case: "Nuoc khoang ... 500ml" vs catalog "Nuoc khoang Faith ... 355ml" (lexical #1, semantic #1)
+        // used to be hard-rejected, leaving only other product types in the list.
+        MaterialSearchProperties properties = properties(true, false);
+        ElasticsearchMaterialStore store = store(branches(
+            document("Nuoc khoang Faith chanh muoi co gas 4bl x 6chai x 355ml", "MG-FAITH"),
+            document("Hong tra TEA365 huong dao 4bl x 6chai x 500ml", "MG-TEA")));
+
+        List<HybridMaterialCandidate> result = service(properties, store, null)
+            .search(COMPANY_ID, "test", Collections.singletonList(query("Nuoc khoang Lemona co gas 4bl x 6chai x 500ml"))).get(0);
+
+        assertThat(result).extracting(value -> value.getDocument().getMaterialGoodsCode()).contains("MG-FAITH", "MG-TEA");
+    }
+
+    @Test
+    void attributeValidationLooksBeyondTheFirstFiveRankedCandidates() {
+        MaterialSearchProperties properties = properties(true, false);
+        MaterialSearchDocument[] documents = new MaterialSearchDocument[7];
+        for (int i = 0; i < 6; i++) { documents[i] = document("But bi FL-0" + (i + 1) + "9 mau xanh", "MG-WRONG-" + i); }
+        documents[6] = document("But gel FL-08 mau do", "MG-RIGHT");
+        ElasticsearchMaterialStore store = store(branches(documents));
+
+        List<HybridMaterialCandidate> result = service(properties, store, null)
+            .search(COMPANY_ID, "test", Collections.singletonList(query("FL-08 but gel mau do"))).get(0);
+
+        assertThat(result.get(0).getDocument().getMaterialGoodsCode()).isEqualTo("MG-RIGHT");
+        assertThat(result).hasSize(5);
+    }
+
+    @Test
+    void exactMatchUsesFreshKeyWhenIndexedNormalizedNameIsStale() {
+        // Index built by the old normalizer dropped "đ": "Đã giảm 72 đồng" -> "A GIAM 72 ONG"
+        MaterialSearchProperties properties = properties(false, false);
+        MaterialSearchDocument exact = document("Đã giảm 72 đồng", "MG-EXACT");
+        exact.setNormalizedName("A GIAM 72 ONG");
+        ElasticsearchMaterialStore store = store(branches(document("Đã giảm 240 đồng", "MG-OTHER"), exact));
+
+        List<HybridMaterialCandidate> result = service(properties, store, null)
+            .search(COMPANY_ID, "test", Collections.singletonList(query("Đã giảm 72 đồng"))).get(0);
+
+        assertThat(result.get(0).isExact()).isTrue();
+        assertThat(result.get(0).getDocument().getMaterialGoodsCode()).isEqualTo("MG-EXACT");
     }
 
     @Test

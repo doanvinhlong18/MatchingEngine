@@ -210,8 +210,54 @@ public class ElasticsearchMaterialStore {
         multi.put("type", "best_fields");
         multi.put("fuzziness", "AUTO");
         multi.put("prefix_length", 1);
+        if (properties.getLexicalCoverageBoost() > 0d) {
+            // Reward names that contain most query terms: BM25 alone lets a short name sharing one rare
+            // term ("LÁ CHANH", "Béc cắt số 0") tie or beat names that contain the whole phrase ("Thuốc lá ...").
+            ObjectNode coverage = should.addObject().putObject("match").putObject("materialGoodsName");
+            coverage.put("query", query.getText());
+            coverage.put("minimum_should_match", "2<75%");
+            coverage.put("boost", properties.getLexicalCoverageBoost());
+        }
+        addVietnameseClauses(should, query);
         bool.put("minimum_should_match", 1);
         return body.toString();
+    }
+
+    /**
+     * Cac menh de chi cong diem (khong loc) dua tren subfield cua materialGoodsName:
+     * - vi: am tiet dung dau ("rọi" != "rối", "hủ" != "hũ") - asciifolding cu coi chung la mot.
+     * - vi_bigram/bigram: tu ghep 2 am tiet ("ba rọi", "đậu hủ"); dung dau duoc tron diem, khong dau mot nua.
+     * - head: tu ghep dau tien cua mo ta (tu chinh) nam trong ten; dung dau tron diem, khong dau mot nua.
+     * Tren index cu chua co subfield, cac menh de nay khong khop gi (diem 0) nen van tuong thich nguoc.
+     */
+    private void addVietnameseClauses(ArrayNode should, MaterialSearchQuery query) {
+        String accented = query.getAccentedText();
+        if (accented != null && !accented.trim().isEmpty()) {
+            if (properties.getLexicalAccentBoost() > 0d) {
+                match(should, "materialGoodsName.vi", accented, properties.getLexicalAccentBoost());
+            }
+            if (properties.getLexicalBigramBoost() > 0d) {
+                match(should, "materialGoodsName.vi_bigram", accented, properties.getLexicalBigramBoost() / 2d);
+                match(should, "materialGoodsName.bigram", accented, properties.getLexicalBigramBoost() / 2d);
+            }
+        }
+        String head = query.getHeadPhrase();
+        if (head != null && !head.trim().isEmpty() && properties.getLexicalHeadBoost() > 0d) {
+            matchPhrase(should, "materialGoodsName.vi", head, properties.getLexicalHeadBoost() / 2d);
+            matchPhrase(should, "materialGoodsName", head, properties.getLexicalHeadBoost() / 2d);
+        }
+    }
+
+    private static void match(ArrayNode should, String field, String text, double boost) {
+        ObjectNode clause = should.addObject().putObject("match").putObject(field);
+        clause.put("query", text);
+        clause.put("boost", boost);
+    }
+
+    private static void matchPhrase(ArrayNode should, String field, String text, double boost) {
+        ObjectNode clause = should.addObject().putObject("match_phrase").putObject(field);
+        clause.put("query", text);
+        clause.put("boost", boost);
     }
 
     private String vectorBody(String sourceId, String companyId, MaterialSearchQuery query) {
@@ -265,8 +311,8 @@ public class ElasticsearchMaterialStore {
         }
         catch (ResponseException e) {
             if (e.getResponse().getStatusLine().getStatusCode() == 404) { return false; }
-            throw translate("Elasticsearch HEAD failed", e);
-        } catch (IOException e) { throw new ElasticsearchOperationException("Elasticsearch HEAD failed", 0, e); }
+            throw translate("Elasticsearch HEAD " + endpoint + " failed", e);
+        } catch (IOException e) { throw new ElasticsearchOperationException("Elasticsearch HEAD " + endpoint + " failed", 0, e); }
     }
 
     private Response perform(Request request, String operation) {

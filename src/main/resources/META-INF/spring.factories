@@ -1,0 +1,2 @@
+org.springframework.boot.diagnostics.FailureAnalyzer=\
+vn.softdreams.materialmatchingservice.search.ElasticsearchFailureAnalyzer

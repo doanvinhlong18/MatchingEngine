@@ -34,8 +34,8 @@ create_topic() {
 create_topic "__material_goods_connect_configs" 1 compact -1
 create_topic "__material_goods_connect_offsets" 1 compact -1
 create_topic "__material_goods_connect_status" 1 compact -1
-create_topic "schemahistory.material-goods-eb99-gr1-local" 1 delete -1
-create_topic "schemahistory.material-goods-eb99-gr2-local" 1 delete -1
+create_topic "schemahistory.material-goods-eb99-gr1-local-v2" 1 delete -1
+create_topic "schemahistory.material-goods-eb99-gr2-local-v2" 1 delete -1
 
 for source in "eb99-gr1:EB99_GR1" "eb99-gr2:EB99_GR2"; do
   source_id="${source%%:*}"

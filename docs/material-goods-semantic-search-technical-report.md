@@ -1,8 +1,8 @@
 # Báo cáo kỹ thuật hệ thống Material Goods Semantic Search
 
-> Ngày cập nhật: 25/08/2026  
+> Ngày cập nhật theo code: 14/10/2026
 > Phạm vi: Material Goods Matching Engine, pipeline đồng bộ catalog, semantic search và toàn bộ roadmap Phase 0-5  
-> Trạng thái: Phase 3 đã hoàn thành local; Phase 2 rollout dữ liệu thật/full reindex vẫn đang được hoàn tất
+> Trạng thái: dev mặc định HYBRID/TEI; Phase 3 pass local gate, có watermark reindex local READY ngày 05/09/2026; staged/production chưa xác nhận. Xem [hiện trạng và nguồn evidence](README.md).
 
 ## 1. Tóm tắt điều hành
 
@@ -26,6 +26,8 @@ Dữ liệu catalog được đưa vào Elasticsearch bằng hai cơ chế bổ 
 - Thay đổi mới được đồng bộ gần thời gian thực bằng **SQL Server CDC → Debezium → Kafka → normalizer → indexer**.
 
 Phase 3 đã đạt quality gate local với Accuracy@1 `96,08%`, Recall@5 `98,69%`, MRR@5 `97,22%`, NDCG@5 `97,60%`, exact regression bằng `0`, warmed p95 `71 ms` và batch 153 query `5.186 ms`.
+
+Các số liệu này thuộc report closed-set synthetic đã lưu, với catalog giả `875` vật tư, không phải accuracy/latency production hoặc phép đo lại ngày 14/10. Code cũng đã có online A/B evaluation legacy vs full Phase 3: assignment theo invoice/draft, exposure, post-commit feedback telemetry, privacy-safe JSONL và script decision gate; experiment mặc định tắt, chưa có kết quả online thực tế.
 
 Roadmap đầy đủ còn hai lớp xếp hạng phía sau semantic MVP: Phase 4 dùng lịch sử lựa chọn để ưu tiên theo thói quen company/user/partner, Phase 5 dùng Learning-to-Rank khi đã có đủ feedback thật. Cả hai phase chỉ thay đổi thứ tự danh sách gợi ý; không tự động xác nhận mapping và không được vượt qua exact evidence hoặc hard business constraints.
 
@@ -60,7 +62,7 @@ Hệ thống phải đáp ứng đồng thời các yêu cầu sau:
 2. Bảo vệ exact code/name, không để mô hình neural làm tụt kết quả chắc chắn.
 3. Tìm được các trường hợp ít trùng chữ nhưng gần nghĩa.
 4. Không chọn nhầm sản phẩm chỉ vì tên gần giống nhưng quy cách xung đột.
-5. Trả Top-1 + Top-5 ổn định, không thay đổi contract hiện có của FE/BE/dbtservice.
+5. Trả tối đa năm vật tư: Top-1 trong `matched` và tối đa bốn candidate thay thế, giữ tất cả đơn vị tính của từng vật tư.
 6. Có fallback khi Elasticsearch hoặc TEI không khả dụng.
 7. Đồng bộ được cả dữ liệu lịch sử và thay đổi phát sinh mới mà không khóa DB nghiệp vụ.
 8. Hỗ trợ retry, replay, DLQ, quan sát tiến độ và rollout an toàn.
@@ -358,7 +360,7 @@ Consumer group `material-search-indexer-v1`:
 5. Nếu record bị xóa/inactive hoặc không còn thuộc company dự kiến: upsert tombstone với `isActive=false`.
 6. Chỉ commit Kafka offset sau khi Elasticsearch ACK hoặc event đã được publish thành công sang retry/DLQ.
 
-Indexer có 6 raw workers, 3 retry workers và mặc định poll tối đa 100 records. Khả năng scale ngang bị giới hạn bởi số Kafka partitions.
+Indexer có 6 raw workers, 3 retry workers và mặc định poll tối đa 100 records. Coalesce diễn ra trong poll batch, nhưng `MaterialSearchIndexerService.index()` hiện reload/embed/upsert từng aggregate; batch embedding tối đa 32 chủ yếu được tận dụng ở query batch và full scan. Khả năng scale ngang bị giới hạn bởi số Kafka partitions.
 
 ## 8. Mô hình dữ liệu Elasticsearch
 
@@ -467,7 +469,7 @@ Tier một giờ có thể tiếp tục quay vòng cho lỗi hạ tầng kéo d�
 - **Poison event**: schema/payload không hợp lệ có thể xác định → DLQ và commit sau khi DLQ ACK.
 - **Unknown/programming error**: ghi diagnostic, pause đúng partition và không commit qua offset lỗi.
 - **Query-time TEI lỗi**: fail-open về lexical-only hoặc giữ ranking trước rerank.
-- **Hybrid index không READY/không có coverage**: fallback toàn request về legacy để tránh trộn kết quả không đầy đủ.
+- **Hybrid không dùng được hoặc search lỗi**: fallback toàn request về legacy. Nếu hybrid chạy thành công nhưng không có candidate ở riêng một query, chỉ query đó fallback legacy. Runtime chỉ kiểm tra read alias tồn tại, không tự xác nhận coverage toàn tenant, freshness, watermark hay model revision.
 
 ### 10.4. Watermark
 
@@ -528,7 +530,24 @@ LEGACY → full reindex + L1 barrier + read alias READY → SHADOW → HYBRID
 - `MATERIAL_SEARCH_INDEXER_ENABLED`
 - `MATERIAL_CDC_NORMALIZER_ENABLED`
 
-Trong `application-dev.yml` hiện tại, embedding/attributes/reranker/normalizer mặc định bật, nhưng mode vẫn mặc định `LEGACY` và indexer mặc định tắt. Vì `LEGACY` không gọi hybrid request path, attributes/reranker chưa ảnh hưởng response cho tới khi mode được chuyển. Khi full reindex `READY`, cần bật indexer để nhận thay đổi mới và chuyển mode theo quy trình rollout.
+Trong `application-dev.yml` hiện tại, search mặc định bật với mode `HYBRID`, physical index `material-goods-v1-000002`, provider `tei`; embedding/attributes/reranker/indexer/normalizer đều mặc định bật. Property class vẫn mặc định search tắt/`LEGACY`, provider `local-onnx`; `application-prod.yml` chưa bật semantic tường minh. Environment/command-line/IDE có thể override các giá trị này; cấu hình source không chứng minh process đang chạy dùng đúng mode.
+
+Bootstrap lần đầu phải chủ động đặt `MATERIAL_SEARCH_MODE=LEGACY`, `MATERIAL_SEARCH_INDEXER_ENABLED=false`, normalizer bật và online evaluation tắt. Không chỉ xóa biến indexer cũ vì default dev hiện là `true`. Khi rollout môi trường mới, vẫn phải xác nhận watermark/read alias/coverage và shadow trước khi phục vụ hybrid; request path không đọc watermark để tự enforce toàn bộ gate.
+
+### 12.3. Online A/B evaluation
+
+Đây là experiment tạm thời, không phải phase mới và không tự đổi global mode hoặc đóng Phase 2.
+
+1. Caller gửi `MatchRequest.experiment_key` ổn định theo invoice/draft, cùng routing/source/company hợp lệ.
+2. Nếu flag bật, kill switch tắt và company nằm trong allowlist, SHA-256 của `hashSalt|experimentId|sourceId|companyId|experimentKey` quyết định control/treatment, mặc định 50/50.
+3. Trước exposure, service kiểm tra read alias. Check fail thì hủy assignment và phục vụ theo global mode, không trả evaluation fields. Treatment lỗi hybrid sau check hoặc query hybrid rỗng thì fallback legacy và log `TREATMENT_FALLBACK` cho intent-to-treat.
+4. Mỗi unique raw description trong một call có exposure; duplicate dùng chung result/exposure. Response thêm `evaluation_exposure_id` và `evaluation_required` cho non-exact có candidate; không trả variant.
+5. Caller thu rating `CORRECT/INCORRECT`, selected ID và presented IDs, gửi `SubmitFeedback` với `feedback_event_id` ổn định sau khi chứng từ commit. UI bắt rating và post-commit delivery là tích hợp ngoài repo Engine, không được suy ra đã chạy từ code tại đây.
+6. Evaluation event đi stdout/rolling JSONL, dữ liệu định danh được HMAC-SHA256. SQL `MaterialGoodsMappingHistory` vẫn lưu raw input/ID nghiệp vụ. Logging evaluation thành công nhưng SQL history lỗi vẫn ACK `success=true`; ACK không chứng minh cả hai nơi đã ghi.
+
+Startup validation của active experiment yêu cầu search/embedding/attributes/reranker bật, allowlist và experiment ID/salt/HMAC key không rỗng, treatment percent `0..100`. Exposure context và dedup là cache memory có size/TTL, không dùng chung giữa instance; restart có thể làm feedback thành variant `UNKNOWN`, report cần exposure log để join lại.
+
+Report mặc định cần 14 ngày, 1.000 confirmed non-exact lines và 100 invoice mỗi variant; Top-1 acceptance uplift ít nhất 3 điểm phần trăm, cận dưới clustered-bootstrap 95% trên 0, Top-5 delta không thấp hơn -1 điểm, exact regression 0, fallback không quá 2%, treatment Matching Engine p95 không quá 500 ms. Top-1 acceptance dựa trên selected rank, explicit correctness là metric riêng. Xem [online evaluation](online-semantic-search-evaluation.md) để biết kill switch, retention, contract và lệnh phân tích.
 
 ## 13. Observability
 
@@ -543,6 +562,7 @@ Các nhóm metric chính:
 - Attributes: hard/soft conflict theo loại, exact bypass, accepted/rejected và all-rejected fallback.
 - Reranker: request outcome, fallback reason, latency, shortlist size, skipped reason, circuit state/rejection/transition.
 - Reindex: outcome `ready` và watermark report.
+- Online evaluation: exposure/feedback/logging counters và search latency theo experiment/variant; không dùng ID nghiệp vụ làm metric label.
 
 ### 13.2. Log cần theo dõi
 
@@ -603,26 +623,30 @@ Kết luận: Phase 3 đạt quality gate local và ở trạng thái **Complete
 
 ### 15.1. Đã hoàn thành
 
-- End-to-end FE → BE → dbtservice → Matching Engine.
+- Contract/code tích hợp FE → BE → dbtservice → Matching Engine đã được ghi nhận ở các checkpoint trước; cần xác nhận branch, migration và deployment liên repo riêng.
 - Legacy lexical Top-1 + Top-5.
 - Kafka/Kafka Connect local, source registry GR1/GR2 và normalizer.
 - Elasticsearch index schema, BM25/kNN/RRF và fallback.
 - TEI embedding `8093` và reranker `8094` với model revision cố định.
 - Attribute schema v1 và fail-safe validation.
-- Phase 3 unit/integration/held-out benchmark; Maven suite đã xanh.
+- Phase 3 unit/integration/held-out benchmark có report đã lưu; không chạy lại benchmark/test trong lần cập nhật tài liệu này.
+- Online evaluation assignment/exposure/feedback và script báo cáo, mặc định tắt.
+- Full reindex local có artifact READY ngày 05/09/2026; chi tiết và giới hạn bên dưới.
 
-### 15.2. Đang thực hiện
+### 15.2. Evidence local và phần chưa xác nhận
 
-Tại lần kiểm tra cuối lúc 16:13 ngày 25/08/2026:
+Checkpoint lịch sử lúc 16:13 ngày 25/08/2026 từng ghi:
 
 - Tiến trình full reindex Java vẫn đang chạy.
 - Physical index `material-goods-v1-000002` có `22.815` documents và vẫn tiếp tục tăng.
 - Chưa có file `target/full-reindex-watermark.json`.
 - Read alias `material-goods-read-v1` chưa tồn tại/được switch.
 
-Do đó full reindex chưa được coi là `READY`; runtime vẫn phải giữ `LEGACY`. Số document là snapshot tiến độ, không phải tổng cuối cùng.
+Snapshot `22.815` không còn là evidence mới nhất. Working tree hiện có `target/full-reindex-watermark.json` ngoài Git: generation `000002`, `status=READY`, hoàn tất **05/09/2026 16:14:12 UTC+7**, GR1 `21.814`, GR2 `32.963`, snapshot/Elasticsearch active count `54.777`. Coordinator ghi report sau L1 barrier, count check và activate read alias; đây là evidence lịch sử local, không chứng minh alias/containers hiện còn healthy hay staged/production đã rollout.
 
-### 15.3. Việc phải hoàn tất trước khi bật HYBRID
+Trong artifact này `L0=L1` trên cả sáu partition, nên chưa có evidence case update đồng thời với full scan. Các Surefire XML ngày 13/10/2026 ghi `90` tests, `0` failure/error, `3` skipped; hai report cũ tháng 8 không được cộng vào một lần chạy mới. Không rerun suite hoặc gọi live hạ tầng trong lần đối chiếu ngày 14/10.
+
+### 15.3. Gate trước khi rollout HYBRID trên môi trường đích
 
 1. Full scan hoàn tất trên tất cả source.
 2. Indexer đạt L1 barrier trên mọi partition.
@@ -697,12 +721,13 @@ Chỉ full reindex lại khi mất Elasticsearch data volume, đổi embedding m
 
 | Phase | Mục tiêu | Trạng thái hiện tại | Điều kiện để đóng phase |
 |---|---|---|---|
-| Phase 0 | Kết nối FE/BE/dbtservice/Matching Engine và contract feedback | Code chính đã hoàn thành | Xác nhận migration feedback trên mọi DB môi trường |
+| Phase 0 | Kết nối FE/BE/dbtservice/Matching Engine và contract feedback | Code/contract đã có theo checkpoint; deployment liên repo chưa xác nhận lại | Xác nhận branch tích hợp, regression, migration và post-commit delivery trên môi trường đích |
 | Phase 1 | Lexical MVP, Top-1/Top-5 và chọn lại | Hoàn thành MVP/runtime | Bổ sung telemetry và benchmark dữ liệu thực để theo dõi lâu dài |
-| Phase 2 | CDC/Kafka, Elasticsearch, embedding và rollout semantic index | Đang thực hiện | Full reindex/L1/read alias, staged hardening và monitoring hoàn tất |
+| Phase 2 | CDC/Kafka, Elasticsearch, embedding và rollout semantic index | Local code và watermark READY đã có; staged/production chưa xác nhận | Full reindex có concurrent changes, L1/read alias/coverage, staged hardening và monitoring hoàn tất |
 | Phase 3 | Attribute validation và TEI reranking | Complete local + staged-ready | Rollout cùng Phase 2 sau khi index READY |
 | Phase 4 | Mapping memory/personalization theo thói quen | Chưa bắt đầu | Memory migration, historical ranking, decay và quality gate pass |
 | Phase 5 | Learning-to-Rank từ feedback thật | Chưa bắt đầu | Dataset/feature logging ổn định, model vượt baseline và rollout an toàn |
+| Experiment | Online A/B legacy vs full Phase 3 | Framework đã có, disabled mặc định | Tích hợp caller và thu đủ dữ liệu để đánh giá gate; không tự thay global mode |
 
 Thứ tự phụ thuộc:
 
@@ -1036,6 +1061,6 @@ Một thay đổi chỉ được coi là hoàn thành khi:
 
 MVP semantic search đã hoàn thiện về mặt code và chất lượng local: hệ thống kết hợp lexical, vector semantic, attribute validation và reranking nhưng vẫn giữ contract Top-1 + Top-5 `SUGGESTED`. Kiến trúc đồng bộ tách rõ full reindex cho dữ liệu lịch sử và CDC/Kafka cho thay đổi mới, có retry, DLQ, versioning và fallback để tránh làm gián đoạn nghiệp vụ.
 
-Điểm còn lại không nằm ở thuật toán Phase 3 mà ở rollout dữ liệu Phase 2: full reindex phải hoàn tất, indexer phải bắt kịp L1 và read alias phải `READY`. Trước mốc đó, `LEGACY` vẫn là chế độ phục vụ an toàn; sau mốc đó mới chuyển qua shadow rồi hybrid.
+Dev hiện mặc định `HYBRID` và local đã có watermark reindex READY ngày 05/09/2026, nhưng không thể suy ra trạng thái staged/production từ cấu hình hoặc artifact lịch sử này. Trên môi trường đích, vẫn phải kiểm chứng full reindex với thay đổi đồng thời, L1/read alias, coverage/freshness, hardening và monitoring; trước khi đủ gate, bootstrap ở `LEGACY` rồi chuyển qua shadow. Online A/B đã có framework nhưng mặc định tắt, cần tích hợp post-commit feedback và dữ liệu thật trước khi kết luận cải thiện cho người dùng.
 
 Sau khi semantic rollout ổn định, Phase 4 sẽ bổ sung match theo thói quen bằng feedback history và memory có decay, tenant scope và bounded boost. Phase 5 mới dùng Learning-to-Rank khi đã có đủ dữ liệu thật. Hai phase này tiếp tục phục vụ mục tiêu xếp danh sách liên quan nhất, không thay đổi quyết định sản phẩm rằng người dùng vẫn là bên xác nhận mapping cuối cùng.

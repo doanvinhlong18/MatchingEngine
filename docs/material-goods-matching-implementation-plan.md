@@ -1,7 +1,7 @@
 # Material Goods Matching — Implementation Plan
 
-> Cập nhật: 2026-08-24
-> Đây là checklist thực thi. Kiến trúc và thuật toán chi tiết nằm trong `material-goods-matching-plan.md`.
+> Cập nhật theo code: 2026-10-14
+> Đây là checklist thực thi. Kiến trúc và thuật toán chi tiết nằm trong `material-goods-matching-plan.md`. [Hiện trạng/evidence](README.md) tách riêng code, artifact local và rollout; các checkpoint tháng 8 bên dưới là lịch sử.
 
 ## 1. Trạng thái tổng quan
 
@@ -9,12 +9,15 @@
 |---|---|---|
 | 0 | Service, gRPC contracts, nối BE/dbtservice/FE | Hoàn thành phần code chính |
 | 1 | Lexical matching + Top-1/Top-5 + chọn lại | Hoàn thành MVP và đã test runtime |
-| 2 | Kafka/CDC + semantic/vector index + TEI embedding | Phase 2.3–2.4 local đã pass; Phase 2.5–2.8 ONNX baseline đã benchmark; Phase 2.9 TEI local đã triển khai/benchmark nhưng chưa đạt quality gate và chưa full reindex source DB |
+| 2 | Kafka/CDC + semantic/vector index + TEI embedding | Code local đã có; baseline TEI đơn lẻ fail gate nhưng full Phase 3 pass; artifact local ghi reindex READY ngày 05/09/2026, staged/production chưa xác nhận |
 | 3 | Attribute validation + TEI reranking | **Hoàn thành local + staged-ready**; dev tuning và held-out quality gate đã pass với shortlist `5`, margin `0,01` |
 | 4 | Mapping memory/personalization | Chưa bắt đầu |
 | 5 | Learning-to-Rank | Chưa bắt đầu |
+| Experiment | Online A/B legacy vs Phase 3 hybrid | Assignment/exposure/feedback/report đã có; mặc định tắt, chưa có kết quả online thực tế |
 
-Runtime response mặc định vẫn là **legacy lexical**. Repository đã có Kafka/Kafka Connect/UI local, normalizer, Elasticsearch/Kibana `8.19.20`, ONNX baseline, TEI embedding và Phase 3 hybrid search. Full Phase 3 đã pass held-out quality gate, nhưng chưa được phép trả response `hybrid` vì Phase 2 staged full reindex/read-alias rollout, dev/UAT hardening và alerting vẫn chưa hoàn thành.
+Profile `dev` hiện mặc định **HYBRID**, TEI embedding, attributes/reranker/indexer/normalizer bật. Property class mặc định search tắt/`LEGACY`; production profile chưa bật semantic tường minh. Full Phase 3 pass held-out gate không thay thế gate dữ liệu và hardening của từng môi trường. Hybrid lỗi fallback toàn request; riêng query không có hybrid candidate fallback từng dòng. Readiness runtime chỉ kiểm tra read alias tồn tại.
+
+Các dấu `[x]` ở Phase 0 liên repo là checkpoint code/integration đã ghi nhận trước đây, không chứng minh branch hiện hành hoặc deployment của BE/dbtservice/FE. Cần xác nhận lại trên môi trường đích trước khi kết luận end-to-end hoàn tất.
 
 ## 2. Phase 0 — Kết nối end-to-end
 
@@ -125,11 +128,12 @@ Phase 1 được xem là hoàn thành về **coverage và chức năng UI**, ch�
 
 ### 4.1. Điều kiện bắt đầu
 
-- [ ] Có tập benchmark có nhãn và baseline lexical.
-- [ ] Chốt yêu cầu Precision@1, Recall@5, latency và tài nguyên.
-- [ ] Benchmark model tiếng Việt/multilingual; không mặc định BGE-M3 là lựa chọn cuối cùng chỉ vì đã ghi trong thiết kế cũ.
-- [ ] Chốt search/vector engine sau benchmark vận hành.
-- [ ] Kiểm kê từng source DB: engine/version, cluster/database ID, bảng cần capture và CDC connector đã có hay chưa.
+- [x] Có benchmark closed-set synthetic `875` vật tư, train/dev/test `556/166/153`, ground truth sinh có kiểm soát và baseline lexical; không thay thế nhãn production do con người xác nhận.
+- [x] Có quality gate local Accuracy@1/Recall@5/exact/MRR/NDCG, p95/batch latency và CPU/RAM limits trong Compose.
+- [x] Benchmark `multilingual-e5-small` bằng ONNX/TEI và full Phase 3; không mặc định BGE-M3 là model cuối cùng.
+- [x] Chọn Elasticsearch `8.19.20` cho BM25/kNN/RRF local, có report benchmark.
+- [x] Có registry hai physical SQL Server source GR1/GR2 và connector capture bốn bảng; routing 133/200 dùng chung source tương ứng.
+- [ ] Xác nhận inventory/version/quyền CDC, capacity và SLA/quality gate trên môi trường staged/production đích.
 - [ ] Chốt retention Kafka lớn hơn thời gian full reindex tối đa + outage window + safety margin.
 
 ### 4.2. Dựng Kafka infrastructure cho local/dev/UAT
@@ -187,40 +191,43 @@ Phase 1 được xem là hoàn thành về **coverage và chức năng UI**, ch�
 
 ### 4.5. Search indexer consumer
 
-- [ ] Tạo consumer group `material-search-indexer-v1` đọc `material-goods-dirty-v1`.
-- [ ] Debounce/coalesce nhiều dirty event của cùng aggregate.
-- [ ] Reload trạng thái hiện tại của `MaterialGoods + Unit + ConvertUnit` từ đúng source DB.
-- [ ] Nếu VTHH active: build document, batch embedding và bulk upsert search index.
-- [ ] Nếu VTHH đã xóa/inactive: delete document.
-- [ ] Document key là `sourceId + companyId + materialGoodsId`.
-- [ ] Lưu `sourcePosition`/version trong document để event cũ không ghi đè trạng thái mới.
-- [ ] Chỉ commit Kafka offset sau khi batch đã xử lý thành công hoặc publish thành công sang retry/DLQ.
-- [ ] Xử lý at-least-once và idempotent; không xây distributed transaction giữa Kafka, embedding service và search index.
+- [x] Tạo consumer group `material-search-indexer-v1` đọc `material-goods-dirty-v1`.
+- [x] Coalesce dirty event cùng aggregate trong poll batch.
+- [x] Reload trạng thái hiện tại của `MaterialGoods + Unit + ConvertUnit` từ đúng source DB.
+- [x] Nếu VTHH active: build document, tạo embedding và bulk upsert; full scan embedding theo batch, incremental service hiện index từng aggregate.
+- [x] Nếu VTHH đã xóa/inactive: upsert tombstone `isActive=false`, không xóa vật lý document.
+- [x] Document key là `sourceId + companyId + materialGoodsId`.
+- [x] Lưu source position; external version snapshot `1`, dirty record `offset+2`, `external_gte` chống ghi đè bởi version cũ.
+- [x] Chỉ commit Kafka offset sau khi xử lý thành công hoặc publish thành công sang retry/DLQ.
+- [x] Xử lý at-least-once và idempotent; không xây distributed transaction giữa Kafka, embedding service và search index.
+- [ ] Kiểm chứng restart/rebalance và thay đổi đồng thời trên môi trường staged đích.
 
 ### 4.6. Retry, DLQ và observability
 
-- [ ] Tạo retry/DLQ topics:
+- [x] Tạo retry/DLQ topics và replay CLI dry-run mặc định:
 
   ```text
   material-goods-index-retry-1m-v1
   material-goods-index-retry-10m-v1
+  material-goods-index-retry-1h-v1
   material-goods-index-dlq-v1
   ```
 
 - [ ] Dashboard source connector lag, consumer lag, retry count, DLQ count và thời gian từ DB commit tới indexed.
 - [ ] Alert khi CDC source sắp vượt log retention hoặc consumer lag vượt Kafka retention safety window.
-- [ ] Scale indexer theo partition; số instance active không vượt số partition.
+- [x] Cấu hình worker concurrency theo partition; default dev `6` raw workers và `3` retry workers.
+- [ ] Capacity test và xác nhận scale/rebalance trên hạ tầng đích; concurrency config không thay thế evidence scale.
 
 ### 4.7. Full reindex và watermark
 
-- [ ] Khởi động CDC trước và ghi vector source/Kafka offset `L0`.
-- [ ] Full scan catalog hiện tại bằng keyset pagination; production không bị khóa.
-- [ ] Trong lúc snapshot, CDC tiếp tục giữ các thay đổi từ `L0` trong Kafka.
-- [ ] Khi snapshot xong, ghi vector barrier `L1` cho mọi source/topic-partition.
-- [ ] Replay từ `L0` đến khi indexing consumer committed offsets đạt `L1`.
-- [ ] Chỉ đánh dấu source `caught-up` khi mọi partition đạt barrier.
-- [ ] Không tạo một global watermark giả cho nhiều DB cluster; lưu vector watermark theo source/topic-partition.
-- [ ] Nếu connector hỗ trợ initial/incremental snapshot phù hợp thì benchmark trước khi tự viết full-reindex coordinator.
+- [x] Có `FullReindexRunner/Coordinator` CLI-only, dry-run mặc định; script dùng port HTTP/gRPC ngẫu nhiên và tắt normalizer của process reindex.
+- [x] Capture vector Kafka end offsets `L0` trước scan; CDC/normalizer bên ngoài phải chạy sẵn.
+- [x] Full scan bằng keyset pagination, page size `500`, snapshot external version `1`.
+- [x] Capture vector Kafka barrier `L1` sau scan và chờ committed offsets của indexer trên mọi partition đạt barrier.
+- [x] Kiểm tra active count toàn index/từng source, activate read alias rồi ghi report `READY`; đây không phải kiểm chứng coverage chính xác từng tenant.
+- [x] Có artifact local READY ngày 05/09/2026 cho generation `000002`: GR1 `21.814`, GR2 `32.963`, tổng `54.777` active documents; file `target/full-reindex-watermark.json` ngoài Git.
+- [ ] Kiểm chứng staged với insert/update/delete đồng thời. Artifact local hiện có `L0=L1`, chưa chứng minh case này.
+- [ ] Lưu evidence rollout môi trường đích; không dùng watermark lịch sử để khẳng định alias hiện vẫn đúng/healthy.
 
 ### 4.8. Semantic retrieval và ranking
 
@@ -231,7 +238,7 @@ Phase 1 được xem là hoàn thành về **coverage và chức năng UI**, ch�
 - [x] Union lexical và semantic candidates theo MaterialGoods ID bằng RRF.
 - [x] Exact code/name có ưu tiên mạnh.
 - [x] Không thay đổi contract Top-1 + Top-K của FE/BE/dbtservice.
-- [x] Thêm TEI embedding runtime và chạy lại benchmark riêng; chưa rollout vì quality gate fail.
+- [x] Thêm TEI embedding runtime; baseline TEI đơn lẻ fail gate, full Phase 3 pass local gate. Dev đã dùng TEI/HYBRID; staged/production chưa xác nhận.
 - [ ] Đánh giá shadow với lexical baseline trước khi bật cho người dùng thật.
 
 ### 4.9. Phase 2.9 — Chuyển embedding sang TEI
@@ -240,14 +247,14 @@ Phase 1 được xem là hoàn thành về **coverage và chức năng UI**, ch�
 - [x] Tạo service `tei-embedding` riêng, local port `8093`, model `intfloat/multilingual-e5-small` và revision Hugging Face cố định.
 - [x] Persistent model cache, health/readiness check, giới hạn CPU/RAM và smoke-test script.
 - [x] Thêm `TeiEmbeddingProvider` gọi TEI batch endpoint với timeout, HTTP connection pool và response dimension validation.
-- [x] Chọn provider bằng config `local-onnx|tei`; mặc định vẫn giữ `local-onnx` cho tới khi rollout pass đầy đủ.
+- [x] Chọn provider bằng config `local-onnx|tei`; dev mặc định `tei`, property class mặc định `local-onnx`. Không tự chuyển provider khi TEI lỗi.
 - [x] Giữ đúng prefix `query:`/`passage:`, `normalize=true`, batch tối đa 32 và vector 384 chiều.
 - [x] Golden-vector parity test giữa ONNX baseline và TEI trên mô tả tiếng Việt đạt cosine tối thiểu `0,995`.
 - [x] Indexer coi TEI timeout/network/408/429/5xx là transient, publish retry bền vững rồi mới commit source offset.
 - [x] Request embedding lỗi thì chạy Elasticsearch lexical-only hoặc fallback legacy; không trả request lỗi chỉ vì TEI unavailable.
 - [x] Chạy lại held-out benchmark bằng TEI: Accuracy@1 `94,12%`, Recall@5 `98,69%`, p95 `1.152 ms`, batch `5.885 ms`; quality gate fail.
-- [ ] Tạo physical index generation mới và full reindex hoàn toàn bằng cùng TEI model revision.
-- [ ] Chỉ chuyển `shadow/hybrid` sang TEI sau khi index READY và benchmark pass.
+- [x] Profile dev chọn generation `000002` và TEI pinned revision; có artifact local full reindex READY. Watermark không lưu model revision, cần xác minh metadata/vector khi rollout môi trường mới.
+- [ ] Kiểm chứng rollout staged với cùng model revision, coverage/freshness, shadow và quality gate trước khi bật cho người dùng thật.
 - [ ] Chỉ gỡ ONNX Runtime, DJL tokenizer và model artifact local sau khi TEI rollout ổn định.
 
 ### 4.10. Exit criteria Phase 2
@@ -257,11 +264,11 @@ Phase 1 được xem là hoàn thành về **coverage và chức năng UI**, ch�
 - [ ] Full reindex + replay đạt barrier mà không mất thay đổi phát sinh trong lúc snapshot.
 - [ ] Consumer restart/rebalance không tạo mất dữ liệu; duplicate được xử lý idempotent.
 - [ ] Không còn Transactional Outbox hoặc Redis transaction orchestration trong thiết kế đồng bộ catalog.
-- [ ] Semantic retrieval thực sự chạy bằng embedding/vector search.
-- [ ] Các case “khác chữ nhưng cùng nghĩa” cải thiện có đo lường.
-- [ ] Precision@1/Recall@5 tốt hơn baseline và latency trong giới hạn.
+- [x] Semantic retrieval thực sự có embedding/vector search trong code và local benchmark.
+- [x] Có so sánh baseline/attributes/reranker/full Phase 3 trên closed-set benchmark; chưa thay thế evaluation open-set thực tế.
+- [x] Full Phase 3 đạt Accuracy@1/Recall@5, exact, latency, MRR/NDCG gate local.
 - [ ] TEI embedding deployment, fallback, retry, observability và full reindex đã pass ở môi trường staged.
-- [ ] Không gọi hệ thống là semantic search trước khi các tiêu chí trên đạt.
+- [ ] Không tuyên bố production-ready trước khi gate staged, dữ liệu thật, hardening và observability đạt.
 
 ## 5. Phase 3 — Attribute validation và TEI reranking
 
@@ -311,6 +318,8 @@ Một thay đổi chỉ được coi là xong khi:
 
 ## 9. Checkpoint Phase 2.5–2.8 — 2026-08-21
 
+> Checkpoint lịch sử, không phải cấu hình/trạng thái rollout hiện tại. Xem mục 1 và 12.
+
 | Hạng mục | Trạng thái local | Ghi chú |
 |---|---|---|
 | Elasticsearch/Kibana `8.19.20` | Done | Compose, persistent volume, health, index mapping và alias scripts đã chạy |
@@ -330,6 +339,8 @@ Phase 2.5–2.8 được coi là **technical MVP local bằng ONNX**, không ph�
 
 ## 10. Checkpoint Phase 2.9 — 2026-08-22
 
+> Checkpoint lịch sử của baseline TEI; không ghi đè kết quả full Phase 3 hoặc default dev hiện tại.
+
 | Hạng mục | Kết quả |
 |---|---|
 | TEI runtime | CPU `1.9.3`, immutable digest, model revision cố định, healthy tại `127.0.0.1:8093` |
@@ -340,6 +351,8 @@ Phase 2.5–2.8 được coi là **technical MVP local bằng ONNX**, không ph�
 | Rollout decision | `qualityGatePassed=false`; giữ `legacy`, chưa full reindex catalog thật, chưa switch read alias, chưa gỡ ONNX |
 
 ## 11. Checkpoint Phase 3 hoàn thành local — 2026-08-24
+
+> Checkpoint lịch sử. Default dev và evidence reindex local đã được cập nhật tại mục 1 và 12.
 
 | Hạng mục | Kết quả |
 |---|---|
@@ -353,3 +366,17 @@ Phase 2.5–2.8 được coi là **technical MVP local bằng ONNX**, không ph�
 | Dev tuning | Khóa shortlist `5`, ambiguity margin `0,01`: Accuracy@1 `97,59%`, Recall@5 `98,80%`, MRR@5 `98,19%`, NDCG@5 `98,35%`, p95 `69 ms`, batch `4.823 ms` |
 | Held-out full Phase 3 | Accuracy@1 `96,08%`, Recall@5 `98,69%`, MRR@5 `97,22%`, NDCG@5 `97,60%`, exact regression `0`, p95 `71 ms`, batch `5.186 ms`; `qualityGatePassed=true` |
 | Rollout decision | Phase 3 **Complete local + staged-ready**; feature vẫn mặc định tắt và response vẫn `legacy`/`SUGGESTED` tới khi Phase 2 staged full reindex/read alias hoàn tất |
+
+## 12. Checkpoint code hiện tại — 2026-10-14
+
+- [x] Dev default `HYBRID`, TEI embedding, attributes/reranker/indexer/normalizer bật; production config chưa bật search tường minh.
+- [x] Fallback toàn request khi hybrid lỗi và fallback riêng query khi hybrid trả rỗng; embedding lỗi có lexical-only, không auto-switch ONNX.
+- [x] `MatchRequest.experiment_key`, response exposure/required và feedback event ID/rating là các protobuf field additive.
+- [x] Company allowlist/kill switch, SHA-256 salted sticky assignment; control legacy và treatment hybrid độc lập global mode.
+- [x] Readiness fail trước exposure thì không gán experiment; sau assignment, hybrid lỗi/empty query có `TREATMENT_FALLBACK`.
+- [x] Exposure/feedback JSONL, HMAC privacy, retention/size cap và metric labels giới hạn cardinality.
+- [x] Script report intent-to-treat, invoice-clustered bootstrap, sample-size/uplift/Top-5/exact/fallback/latency gate.
+- [x] Có tests cho assignment, privacy, feedback và routing experiment; Surefire XML ngày 13/10 ghi tổng `90` tests, `0` failure/error, `3` skipped, không phải suite chạy lại ngày 14/10.
+- [ ] Xác nhận caller giữ experiment key/exposure/candidate IDs, UI bắt rating và gửi feedback sau commit trên đúng branch/môi trường.
+- [ ] Kiểm chứng restart/multi-instance: exposure context và dedup cache chỉ ở memory; giữ exposure logs để report join feedback mất context.
+- [ ] Thu dữ liệu A/B thực tế và đạt decision gate trước khi đề xuất rollout; Phase 4/5 vẫn chưa bắt đầu.

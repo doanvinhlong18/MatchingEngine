@@ -46,7 +46,11 @@ function Invoke-CdcSqlFile {
     )
 
     $prefix = $Source.credentialPrefix
-    $connectorHostName = Get-RequiredEnvironmentValue "${prefix}_DB_HOST"
+    $connectorHostName = [Environment]::GetEnvironmentVariable("${prefix}_DB_HOST")
+    if ([string]::IsNullOrWhiteSpace($connectorHostName)) { $connectorHostName = $Source.databaseHost }
+    if ([string]::IsNullOrWhiteSpace($connectorHostName)) {
+        throw "Missing environment variable: ${prefix}_DB_HOST (and no databaseHost in sources.json)"
+    }
     $hostName = [Environment]::GetEnvironmentVariable("${prefix}_SQLCMD_HOST")
     if ([string]::IsNullOrWhiteSpace($hostName)) { $hostName = $connectorHostName }
     $port = [Environment]::GetEnvironmentVariable("${prefix}_SQLCMD_PORT")

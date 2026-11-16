@@ -26,7 +26,8 @@ public class QueryProcessor {
     private AttributeExtractor attributeExtractor;
 
     public QueryFeatures process(String rawDescription, UUID companyId) {
-        String semanticText = queryNormalizer.toSemanticText(rawDescription);
+        // Chu thuong, con dau: dung cho embedding va cho cac truong lexical giu dau (materialGoodsName.vi*).
+        String semanticText = queryNormalizer.toEmbeddingText(rawDescription);
         String working = queryNormalizer.toUnaccentedLower(semanticText);
         working = aliasExpander.expand(working, companyId);
         working = unitNormalizer.normalize(working);

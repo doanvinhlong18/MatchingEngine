@@ -146,7 +146,7 @@ class ElasticsearchHybridBenchmarkTest {
             document.setNormalizedName(normalizer.toLexicalKey(document.getMaterialGoodsName()));
             String unitName = row.path("unitName").asText("");
             document.setSearchText(document.getMaterialGoodsCode() + " | " + document.getMaterialGoodsName() + " | " + unitName);
-            document.setSemanticText(document.getMaterialGoodsName() + " | " + document.getMaterialGoodsCode() + " | " + unitName);
+            document.setSemanticText((document.getMaterialGoodsName() + " | " + document.getMaterialGoodsCode() + " | " + unitName).toLowerCase(java.util.Locale.ROOT));
             if (!unitName.isEmpty()) { MaterialSearchUnit unit = new MaterialSearchUnit(); unit.setUnitName(unitName); unit.setMainUnit(true); document.setUnits(Collections.singletonList(unit)); }
             documents.add(document); texts.add(document.getSemanticText());
         }
@@ -282,6 +282,7 @@ class ElasticsearchHybridBenchmarkTest {
         value.getReranker().setEndpoint(System.getProperty("hybrid.rerankerEndpoint", "http://localhost:8094"));
         value.getReranker().setShortlistSize(Integer.parseInt(System.getProperty("hybrid.rerankerShortlist", "5")));
         value.getReranker().setAmbiguityMargin(Double.parseDouble(System.getProperty("hybrid.rerankerMargin", "0.01")));
+        BenchmarkTuning.apply(value);
         return value;
     }
 

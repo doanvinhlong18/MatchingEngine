@@ -15,11 +15,13 @@ import org.springframework.stereotype.Service;
 import vn.softdreams.materialmatchingservice.domain.Candidate;
 import vn.softdreams.materialmatchingservice.domain.MaterialGoodsCandidateRow;
 import vn.softdreams.materialmatchingservice.query.QueryFeatures;
+import vn.softdreams.materialmatchingservice.query.QueryNormalizer;
 import vn.softdreams.materialmatchingservice.retrieval.CandidateUnionService;
 
 @Service
 @ConditionalOnProperty(prefix = "material-matching.search", name = "enabled", havingValue = "true")
 public class HybridMaterialSearchService {
+    private static final QueryNormalizer NORMALIZER = new QueryNormalizer();
     private final MaterialSearchProperties properties;
     private final CdcSourceRegistry sourceRegistry;
     private final ElasticsearchMaterialStore store;
@@ -53,15 +55,16 @@ public class HybridMaterialSearchService {
         List<MaterialSearchQuery> queries = new ArrayList<>(features.size());
         for (int i = 0; i < features.size(); i++) {
             QueryFeatures query = features.get(i);
-            queries.add(new MaterialSearchQuery(query.getLexicalKey(), query.getRetrievalText(), vectors == null ? null : vectors.get(i)));
+            queries.add(toSearchQuery(query, vectors == null ? null : vectors.get(i)));
         }
         List<HybridSearchBranches> branches = store.search(source.getSourceId(), companyId.toString(), queries);
         List<List<HybridMaterialCandidate>> shortlists = new ArrayList<>(features.size());
         int shortlistSize = properties.getReranker().isEnabled()
             ? Math.max(5, properties.getReranker().getShortlistSize()) : 5;
         for (int i = 0; i < features.size(); i++) {
-            List<HybridMaterialCandidate> base = rank(features.get(i), branches.get(i), shortlistSize);
-            shortlists.add(validateAttributes(features.get(i), base));
+            List<HybridMaterialCandidate> ranked = rank(features.get(i), branches.get(i));
+            List<HybridMaterialCandidate> validated = validateAttributes(features.get(i), ranked);
+            shortlists.add(new ArrayList<>(validated.subList(0, Math.min(shortlistSize, validated.size()))));
         }
         rerank(features, shortlists);
         List<List<HybridMaterialCandidate>> results = new ArrayList<>(shortlists.size());
@@ -73,6 +76,13 @@ public class HybridMaterialSearchService {
 
     public boolean isReady() {
         return store.isReadAliasReady();
+    }
+
+    /** Dung chung cho runtime va harness benchmark/trace de truy van ES giong het nhau. */
+    public static MaterialSearchQuery toSearchQuery(QueryFeatures query, float[] vector) {
+        String accented = query.getSemanticText();
+        return new MaterialSearchQuery(query.getLexicalKey(), query.getRetrievalText(), accented,
+            NORMALIZER.headPhrase(accented), vector);
     }
 
     private List<float[]> queryVectors(List<QueryFeatures> features) {
@@ -90,7 +100,7 @@ public class HybridMaterialSearchService {
         }
     }
 
-    private List<HybridMaterialCandidate> rank(QueryFeatures query, HybridSearchBranches branches, int limit) {
+    private List<HybridMaterialCandidate> rank(QueryFeatures query, HybridSearchBranches branches) {
         if (query.getOriginalText() == null || query.getOriginalText().trim().isEmpty()) { return Collections.emptyList(); }
         Map<String, Accumulator> union = new LinkedHashMap<>();
         addRanks(union, branches.getLexical(), true);
@@ -110,8 +120,12 @@ public class HybridMaterialSearchService {
         List<HybridMaterialCandidate> ranked = new ArrayList<>(union.size());
         for (Accumulator value : union.values()) {
             MaterialSearchDocument document = value.document;
+            // Khoa exact tinh lai tu ten/ma goc: normalizedName trong index co the duoc tao boi
+            // normalizer cu (mat "đ"), khong nen la nguon duy nhat cho exact.
             boolean exact = equals(query.getLexicalKey(), document.getNormalizedCode()) ||
-                equals(query.getLexicalKey(), document.getNormalizedName());
+                equals(query.getLexicalKey(), document.getNormalizedName()) ||
+                equals(query.getLexicalKey(), NORMALIZER.toLexicalKey(document.getMaterialGoodsCode())) ||
+                equals(query.getLexicalKey(), NORMALIZER.toLexicalKey(document.getMaterialGoodsName()));
             double rrf = value.rrf / maximumRrf;
             double tie = legacyScores.getOrDefault(UUID.fromString(document.getMaterialGoodsId()), 0d);
             ranked.add(new HybridMaterialCandidate(document, exact ? 1d : Math.min(0.999d, rrf), exact, tie,
@@ -122,7 +136,7 @@ public class HybridMaterialSearchService {
             .thenComparing(Comparator.comparingDouble(HybridMaterialCandidate::getLexicalTieBreak).reversed())
             .thenComparing(value -> safe(value.getDocument().getMaterialGoodsCode()), String.CASE_INSENSITIVE_ORDER)
             .thenComparing(value -> value.getDocument().getMaterialGoodsId()));
-        return new ArrayList<>(ranked.subList(0, Math.min(limit, ranked.size())));
+        return ranked;
     }
 
     private List<HybridMaterialCandidate> validateAttributes(QueryFeatures query, List<HybridMaterialCandidate> base) {
@@ -140,10 +154,18 @@ public class HybridMaterialSearchService {
             for (String conflict : validation.getSoftConflicts()) {
                 meterRegistry.counter("material_matching.attribute.conflict", "kind", conflict, "severity", "soft").increment();
             }
+            double hardPenalty = properties.getAttributes().getHardPenalty();
             if (!validation.isHardRejected()) {
                 meterRegistry.counter("material_matching.attribute.candidate", "outcome", "accepted").increment();
                 accepted.add(candidate.withAttributeScore(
                     clamp(candidate.getScore() - validation.getPenalty()), validation.getPenalty()));
+            } else if (hardPenalty >= 0d) {
+                // Day xuong thay vi loai: truoc day ung vien dung loai hang nhung lech quy cach (vd
+                // "Nuoc khoang ... 355ml" cho query 500ml) bi loai khoi danh sach, chi con lai ung vien
+                // khac loai hang. Validate tren toan union (khong chi top-5) de con du ung vien sach.
+                meterRegistry.counter("material_matching.attribute.candidate", "outcome", "hard_penalized").increment();
+                double penalty = validation.getPenalty() + hardPenalty;
+                accepted.add(candidate.withAttributeScore(clamp(candidate.getScore() - penalty), penalty));
             } else {
                 meterRegistry.counter("material_matching.attribute.candidate", "outcome", "hard_rejected").increment();
             }

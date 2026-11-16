@@ -131,24 +131,24 @@ jhipster:
 material-matching:
   search:
     online-evaluation:
-      enabled: ${MATERIAL_SEARCH_EVALUATION_ENABLED:false}
-      kill-switch: ${MATERIAL_SEARCH_EVALUATION_KILL_SWITCH:false}
-      experiment-id: ${MATERIAL_SEARCH_EVALUATION_EXPERIMENT_ID:semantic-online-v1}
-      company-allowlist: ${MATERIAL_SEARCH_EVALUATION_COMPANY_ALLOWLIST:}
-      treatment-percent: ${MATERIAL_SEARCH_EVALUATION_TREATMENT_PERCENT:50}
-      hash-salt: ${MATERIAL_SEARCH_EVALUATION_HASH_SALT:semantic-online-v1}
-      hash-key: ${MATERIAL_SEARCH_EVALUATION_HASH_KEY:}
-      log-directory: ${MATERIAL_SEARCH_EVALUATION_LOG_DIRECTORY:logs}
-      retention-days: ${MATERIAL_SEARCH_EVALUATION_RETENTION_DAYS:30}
-      max-file-size: ${MATERIAL_SEARCH_EVALUATION_MAX_FILE_SIZE:100MB}
-      total-size-cap: ${MATERIAL_SEARCH_EVALUATION_TOTAL_SIZE_CAP:3GB}
-      attribute-rule-version: ${MATERIAL_SEARCH_ATTRIBUTE_RULE_VERSION:v1}
-      exposure-cache-maximum-size: ${MATERIAL_SEARCH_EVALUATION_CACHE_SIZE:1000000}
+      enabled: false
+      kill-switch: false
+      experiment-id: semantic-online-v1
+      company-allowlist: ""
+      treatment-percent: 50
+      hash-salt: semantic-online-v1
+      hash-key: ""
+      log-directory: logs
+      retention-days: 30
+      max-file-size: 100MB
+      total-size-cap: 3GB
+      attribute-rule-version: v1
+      exposure-cache-maximum-size: 1000000
   cdc:
     normalizer:
-      enabled: ${MATERIAL_CDC_NORMALIZER_ENABLED:false}
-      workers-enabled: ${MATERIAL_CDC_NORMALIZER_WORKERS_ENABLED:true}
-      bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+      enabled: false
+      workers-enabled: true
+      bootstrap-servers: localhost:9092
       group-id: material-change-normalizer-v1
       retry-group-id: material-change-normalizer-retry-v1
       concurrency: 6
@@ -164,7 +164,7 @@ material-matching:
       retry-one-hour-topic: material-change-normalizer-retry-1h-v1
       dlq-topic: material-change-normalizer-dlq-v1
       dlq-replay:
-        enabled: ${MATERIAL_CDC_DLQ_REPLAY_ENABLED:false}
-        execute: ${MATERIAL_CDC_DLQ_REPLAY_EXECUTE:false}
+        enabled: false
+        execute: false
         max-messages: 100
         idle-timeout: 10s

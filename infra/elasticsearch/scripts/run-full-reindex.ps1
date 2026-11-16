@@ -32,7 +32,9 @@ if ($PSCmdlet.ShouldProcess($PhysicalIndex, $mode)) {
     Push-Location $repositoryRoot
     try {
         # Compile first so protobuf-generated gRPC classes are always available after a clean build.
-        & mvn -q '-Dspring-boot.run.jvmArguments=-Dspring.devtools.restart.enabled=false' `
+        # spring-boot:run keo theo test-compile; reindex khong can test nen bo qua de giam rui ro build.
+        # Dung app dang chay trong IDE truoc: IDE build cung target/ song song se lam mat class (protobuf).
+        & mvn -q '-Dmaven.test.skip=true' '-Dspring-boot.run.jvmArguments=-Dspring.devtools.restart.enabled=false' `
             "-Dspring-boot.run.arguments=$($arguments -join ' ')" compile spring-boot:run
         if ($LASTEXITCODE -ne 0) { throw "Full reindex failed with exit code $LASTEXITCODE." }
     } finally { Pop-Location }

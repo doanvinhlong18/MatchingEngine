@@ -40,4 +40,84 @@ class ElasticsearchMaterialStoreTest {
         assertThat(body.path("query").path("term").path("isActive").path("value").asBoolean()).isTrue();
         assertThat(count).isEqualTo(54777L);
     }
+
+    @Test
+    void lexicalQueryRewardsNamesCoveringMostQueryTerms() throws Exception {
+        JsonNode should = lexicalShould(8d);
+        JsonNode coverage = null;
+        for (JsonNode clause : should) {
+            if (clause.has("match")) { coverage = clause.path("match").path("materialGoodsName"); }
+        }
+        assertThat(coverage).isNotNull();
+        assertThat(coverage.path("query").asText()).isEqualTo("thuoc la 0");
+        assertThat(coverage.path("minimum_should_match").asText()).isEqualTo("2<75%");
+        assertThat(coverage.path("boost").asDouble()).isEqualTo(8d);
+    }
+
+    @Test
+    void zeroCoverageBoostKeepsLegacyLexicalQuery() throws Exception {
+        JsonNode should = lexicalShould(0d);
+        assertThat(should).hasSize(3);
+        for (JsonNode clause : should) { assertThat(clause.has("match")).isFalse(); }
+    }
+
+    @Test
+    void lexicalQueryAddsAccentBigramAndHeadClausesOnVietnameseSubfields() throws Exception {
+        MaterialSearchProperties properties = new MaterialSearchProperties();
+        JsonNode should = lexicalShould(properties, new MaterialSearchQuery(
+            "BA ROI KHO DAU HU", "ba roi kho dau hu", "ba rọi kho đậu hủ", "ba rọi", null));
+
+        assertThat(clause(should, "match", "materialGoodsName.vi").path("query").asText()).isEqualTo("ba rọi kho đậu hủ");
+        assertThat(clause(should, "match", "materialGoodsName.vi").path("boost").asDouble()).isEqualTo(properties.getLexicalAccentBoost());
+        assertThat(clause(should, "match", "materialGoodsName.vi_bigram").path("boost").asDouble())
+            .isEqualTo(properties.getLexicalBigramBoost() / 2d);
+        assertThat(clause(should, "match", "materialGoodsName.bigram").path("query").asText()).isEqualTo("ba rọi kho đậu hủ");
+        assertThat(clause(should, "match_phrase", "materialGoodsName.vi").path("query").asText()).isEqualTo("ba rọi");
+        assertThat(clause(should, "match_phrase", "materialGoodsName").path("query").asText()).isEqualTo("ba rọi");
+        assertThat(clause(should, "match_phrase", "materialGoodsName").path("boost").asDouble())
+            .isEqualTo(properties.getLexicalHeadBoost() / 2d);
+    }
+
+    @Test
+    void zeroVietnameseBoostsDropTheNewClauses() throws Exception {
+        MaterialSearchProperties properties = new MaterialSearchProperties();
+        properties.setLexicalCoverageBoost(0d);
+        properties.setLexicalAccentBoost(0d);
+        properties.setLexicalBigramBoost(0d);
+        properties.setLexicalHeadBoost(0d);
+        JsonNode should = lexicalShould(properties, new MaterialSearchQuery(
+            "OC HUONG CHAY TOI", "oc huong chay toi", "ốc hương cháy tỏi", "ốc hương", null));
+        assertThat(should).hasSize(3);
+    }
+
+    private static JsonNode clause(JsonNode should, String type, String field) {
+        for (JsonNode clause : should) {
+            if (clause.path(type).has(field)) { return clause.path(type).path(field); }
+        }
+        throw new AssertionError("Missing " + type + " clause on " + field + ": " + should);
+    }
+
+    private JsonNode lexicalShould(double coverageBoost) throws Exception {
+        MaterialSearchProperties properties = new MaterialSearchProperties();
+        properties.setLexicalCoverageBoost(coverageBoost);
+        return lexicalShould(properties, new MaterialSearchQuery("THUOC LA 0", "thuoc la 0", null));
+    }
+
+    private JsonNode lexicalShould(MaterialSearchProperties properties, MaterialSearchQuery query) throws Exception {
+        RestClient client = mock(RestClient.class);
+        Response response = mock(Response.class);
+        when(response.getEntity()).thenReturn(new NStringEntity(
+            "{\"responses\":[{\"hits\":{\"hits\":[]}}]}", ContentType.APPLICATION_JSON));
+        when(client.performRequest(any(Request.class))).thenReturn(response);
+        ObjectMapper mapper = new ObjectMapper();
+        ElasticsearchMaterialStore store = new ElasticsearchMaterialStore(
+            client, mapper, properties, new SimpleMeterRegistry());
+
+        store.search("eb99-gr2", "company", java.util.Collections.singletonList(query));
+
+        ArgumentCaptor<Request> request = ArgumentCaptor.forClass(Request.class);
+        verify(client).performRequest(request.capture());
+        String[] lines = EntityUtils.toString(request.getValue().getEntity(), java.nio.charset.StandardCharsets.UTF_8).split("\n");
+        return mapper.readTree(lines[1]).path("query").path("bool").path("should");
+    }
 }

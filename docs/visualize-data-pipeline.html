@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Material Matching · Data Pipeline Explorer</title>
+  <link rel="stylesheet" href="visualize-data-pipeline.css">
+  <script src="pipeline-examples.js" defer></script>
+  <script src="visualize-data-pipeline.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <a class="brand" href="#main"><span class="brand-icon" aria-hidden="true">M↔</span> MATERIAL MATCHING <span class="brand-sub">/ DATA ATLAS</span></a>
+    <span class="version">CODE SNAPSHOT · 14 OCT 2026</span>
+  </header>
+  <main id="main">
+    <section class="intro">
+      <div><p class="eyebrow">FOLLOW THE DATA, NOT JUST THE BOXES</p>
+        <h1>Một dòng hàng.<br>Nhiều hình dạng dữ liệu.</h1>
+        <p class="lead">Đi từ mô tả hóa đơn tới vật tư được gợi ý. Xem payload, kiểu dữ liệu, khóa định danh và metadata thay đổi thế nào qua từng bước.</p>
+      </div>
+      <aside class="intro-note"><span class="note-number">03</span><h2>Ví dụ xuyên suốt</h2><p>Exact match · Sai màu / sai ngòi · Chuẩn hóa dung tích</p><div class="tags"><span class="tag">Offline</span><span class="tag">Không gọi API</span><span class="tag">Catalog mock</span></div></aside>
+    </section>
+    <div class="disclaimer"><strong>Đọc đúng dữ liệu:</strong> catalog, UUID, đơn vị và CDC là dữ liệu giả lập. Features + điểm LEGACY được chạy từ Java hiện tại, với alias rỗng. Rank BM25/kNN và điểm model HYBRID chỉ là kịch bản minh họa, không phải kết quả đo thực tế.</div>
+    <section class="examples-section" aria-labelledby="examples-title">
+      <div class="section-label"><h2 id="examples-title">CHỌN DÒNG DỮ LIỆU</h2><span>Cùng một ví dụ được giữ xuyên suốt các màn hình</span></div>
+      <div id="examples" class="examples" role="group" aria-label="Chọn ví dụ"></div>
+    </section>
+    <nav class="tabs" aria-label="Góc nhìn pipeline">
+      <button type="button" data-tab="query" aria-pressed="true">01 <span>Query → Match → Feedback</span></button>
+      <button type="button" data-tab="index" aria-pressed="false">02 <span>DB → Kafka → Elasticsearch</span></button>
+      <button type="button" data-tab="metadata" aria-pressed="false">03 <span>Bản đồ metadata</span></button>
+    </nav>
+    <section id="workspace" aria-label="Pipeline explorer">
+      <div class="workspace-heading"><div><p class="eyebrow" id="lane-label"></p><h2 id="lane-title"></h2></div>
+        <div id="mode-switch" class="mode-switch" role="group" aria-label="Nhánh matching"><button type="button" data-mode="legacy" aria-pressed="true">LEGACY <small>Java thực</small></button><button type="button" data-mode="hybrid" aria-pressed="false">HYBRID <small>Minh họa</small></button></div>
+      </div>
+      <p id="lane-note" class="lane-note"></p>
+      <div id="overview" class="overview" aria-label="Tổng quan luồng"></div>
+      <section id="index-comparison" hidden aria-label="So sánh data DB Kafka Elasticsearch"></section>
+      <div id="explorer" class="explorer">
+        <nav id="stages" class="stage-nav" aria-label="Các bước dữ liệu"></nav>
+        <article id="inspector" class="inspector" aria-live="polite" aria-atomic="true"></article>
+      </div>
+      <div id="metadata-view" hidden></div>
+    </section>
+    <section class="takeaways"><p class="eyebrow">NHỮNG ĐIỂM DỄ NHẦM</p><div class="takeaway-grid">
+      <article><span>01 / IDENTITY</span><h3>Mô tả không phải line ID</h3><p><code>results</code> là map theo raw description. Hai dòng cùng mô tả dùng chung một key; invoice/item ID không có trong MatchRequest.</p></article>
+      <article><span>02 / CARDINALITY</span><h3>Hai rows ≠ hai vật tư</h3><p><code>matched.rows[]</code> là các đơn vị tính của cùng một vật tư. Vật tư thay thế nằm trong <code>candidates[]</code>, không trộn vào rows của Top-1.</p></article>
+      <article><span>03 / SCORE</span><h3>1.0 không có nghĩa auto-map</h3><p>Code hiện trả <code>SUGGESTED</code> cả khi exact. Confidence là điểm xếp hạng, không phải xác suất đã được calibration.</p></article>
+    </div></section>
+    <details class="sources"><summary>Đối chiếu code & giới hạn của visualization</summary><div id="sources"></div></details>
+    <footer><span>Material Goods Matching Engine · Data Pipeline Explorer</span><button type="button" id="print-button">In / lưu PDF</button></footer>
+  </main>
+  <noscript><p class="disclaimer">Bật JavaScript để xem dữ liệu và chọn từng bước pipeline. Không cần mạng hoặc server.</p></noscript>
+</body>
+</html>

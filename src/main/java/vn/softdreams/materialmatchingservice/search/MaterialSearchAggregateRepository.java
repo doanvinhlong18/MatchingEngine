@@ -6,6 +6,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -50,7 +51,8 @@ public class MaterialSearchAggregateRepository {
             document.setNormalizedCode(normalizer.toLexicalKey(document.getMaterialGoodsCode()));
             document.setNormalizedName(normalizer.toLexicalKey(document.getMaterialGoodsName()));
             document.setSearchText(join(document.getMaterialGoodsCode(), document.getMaterialGoodsName(), unitNames));
-            document.setSemanticText(join(document.getMaterialGoodsName(), document.getMaterialGoodsCode(), unitNames));
+            // Cung quy tac voi query (QueryNormalizer.toEmbeddingText): chu thuong de vector khong phu thuoc hoa/thuong.
+            document.setSemanticText(join(document.getMaterialGoodsName(), document.getMaterialGoodsCode(), unitNames).toLowerCase(Locale.ROOT));
             applyIndexMetadata(document, sourcePosition, indexTopic, indexPartition, indexOffset);
             return document;
         });
@@ -83,7 +85,7 @@ public class MaterialSearchAggregateRepository {
                 document.setActive(rs.getBoolean("IsActive"));
                 document.setTombstone(false);
                 document.setMaterialGoodsCode(rs.getString("MaterialGoodsCode"));
-                document.setMaterialGoodsName(rs.getString("MaterialGoodsName"));
+                document.setMaterialGoodsName(nfc(rs.getString("MaterialGoodsName")));
                 Object type = rs.getObject("MaterialGoodsType");
                 document.setMaterialGoodsType(type == null ? null : ((Number) type).intValue());
                 document.setRepositoryId(nullableUuid(rs, "RepositoryID"));
@@ -168,6 +170,11 @@ public class MaterialSearchAggregateRepository {
         if (value == null) { return null; }
         UUID databaseUuid = value instanceof UUID ? (UUID) value : UUID.fromString(value.toString());
         return SqlServerUuidCodec.toApplicationUuid(databaseUuid).toString();
+    }
+
+    /** Ten luu NFD trong DB se khong khop truong lexical giu dau (materialGoodsName.vi*) voi query NFC. */
+    private static String nfc(String value) {
+        return value == null ? null : java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFC);
     }
 
     private static String join(String... values) {
