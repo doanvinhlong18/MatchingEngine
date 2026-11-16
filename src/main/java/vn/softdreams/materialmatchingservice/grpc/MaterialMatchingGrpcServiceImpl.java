@@ -10,11 +10,13 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.LinkedHashSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import net.devh.boot.grpc.server.service.GrpcService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import vn.softdreams.grpc.materialmatching.InvoiceMatchingResult;
 import vn.softdreams.grpc.materialmatching.MappingFeedbackRequest;
@@ -57,6 +59,7 @@ import vn.softdreams.materialmatchingservice.search.evaluation.OnlineEvaluationV
 public class MaterialMatchingGrpcServiceImpl extends MaterialMatchingServiceGrpc.MaterialMatchingServiceImplBase {
 
     private static final Logger log = LoggerFactory.getLogger(MaterialMatchingGrpcServiceImpl.class);
+    private static final Logger latencyLog = LoggerFactory.getLogger("MATERIAL_MATCH_LATENCY");
 
     private static final InvoiceMatchingResult UNMATCHED = InvoiceMatchingResult.newBuilder().setStatus("UNMATCHED").setConfidence(0).build();
 
@@ -87,6 +90,13 @@ public class MaterialMatchingGrpcServiceImpl extends MaterialMatchingServiceGrpc
     @Override
     public void match(MatchRequest request, StreamObserver<MatchResponse> responseObserver) {
         Instant start = Instant.now();
+        long started = System.nanoTime();
+        long preprocessMs = -1, hybridMs = -1, poolMs = -1, resultsMs = -1;
+        List<String> descriptions = new ArrayList<>(new LinkedHashSet<>(request.getDescriptionsList()));
+        int poolSize = 0, uniqueCount = descriptions.size();
+        String mode = "UNKNOWN", hybridFallback = "none", outcome = "error";
+        String previousRequestId = MDC.get("matchRequestId");
+        MDC.put("matchRequestId", UUID.randomUUID().toString());
         log.info("[gRPC<-mono] match | count={}", request.getDescriptionsCount());
         try {
             UUID companyId = request.getCompanyId().isEmpty() ? null : UUID.fromString(request.getCompanyId());
@@ -100,12 +110,16 @@ public class MaterialMatchingGrpcServiceImpl extends MaterialMatchingServiceGrpc
                 assignment = OnlineEvaluationAssignment.ineligible();
                 log.warn("Online evaluation is enabled but hybrid read alias is not READY; request is not assigned");
             }
-            List<QueryFeatures> features = new ArrayList<>(request.getDescriptionsCount());
-            for (String description : request.getDescriptionsList()) {
+            List<QueryFeatures> features = new ArrayList<>(descriptions.size());
+            for (String description : descriptions) {
                 features.add(description == null || description.isEmpty() ? null : queryProcessor.process(description, companyId));
             }
+            preprocessMs = elapsedMs(started);
             boolean globalHybridAttempt = !assignment.isEligible() && searchProperties.getMode() != MaterialSearchProperties.Mode.LEGACY;
+            long hybridStarted = System.nanoTime();
             HybridAttempt hybridAttempt = tryHybrid(companyId, features, assignment.isTreatment() || globalHybridAttempt);
+            hybridMs = elapsedMs(hybridStarted);
+            hybridFallback = hybridAttempt.failureReason == null ? "none" : hybridAttempt.failureReason;
             boolean serveHybridWhenAvailable = hybridAttempt.candidates != null && (assignment.isTreatment() ||
                 (!assignment.isEligible() && searchProperties.getMode() == MaterialSearchProperties.Mode.HYBRID));
             long emptyHybridQueries = 0L;
@@ -121,17 +135,16 @@ public class MaterialMatchingGrpcServiceImpl extends MaterialMatchingServiceGrpc
                     emptyHybridQueries);
             }
             boolean needsLegacyPool = !serveHybridWhenAvailable || emptyHybridQueries > 0L;
+            mode = serveHybridWhenAvailable ? (needsLegacyPool ? "HYBRID_WITH_FALLBACK" : "HYBRID") : "LEGACY";
+            long poolStarted = System.nanoTime();
             List<MaterialGoodsCandidateRow> pool = !needsLegacyPool ? Collections.emptyList() :
                 (companyId != null ? materialGoodsCandidateRepository.findCandidatePool(companyId) : Collections.emptyList());
+            poolMs = elapsedMs(poolStarted);
+            poolSize = pool.size();
+            long resultsStarted = System.nanoTime();
             MatchResponse.Builder builder = MatchResponse.newBuilder();
-            Map<String, SearchResult> uniqueResults = new LinkedHashMap<>();
-            for (int i = 0; i < request.getDescriptionsCount(); i++) {
-                String description = request.getDescriptions(i);
-                SearchResult existing = uniqueResults.get(description);
-                if (existing != null) {
-                    builder.putResults(description, existing.result);
-                    continue;
-                }
+            for (int i = 0; i < descriptions.size(); i++) {
+                String description = descriptions.get(i);
                 boolean rowUsesHybrid = serveHybridWhenAvailable && !hybridAttempt.candidates.get(i).isEmpty();
                 SearchResult searchResult = rowUsesHybrid
                     ? matchHybrid(hybridAttempt.candidates.get(i))
@@ -149,7 +162,6 @@ public class MaterialMatchingGrpcServiceImpl extends MaterialMatchingServiceGrpc
                         Duration.between(start, Instant.now()).toMillis(), searchResult.candidates);
                     searchResult = searchResult.withEvaluation(exposure);
                 }
-                uniqueResults.put(description, searchResult);
                 builder.putResults(description, searchResult.result);
                 if (!assignment.isEligible() && searchProperties.getMode() == MaterialSearchProperties.Mode.SHADOW &&
                     hybridAttempt.candidates != null && features.get(i) != null) {
@@ -157,13 +169,25 @@ public class MaterialMatchingGrpcServiceImpl extends MaterialMatchingServiceGrpc
                 }
             }
 
+            resultsMs = elapsedMs(resultsStarted);
             log.info("[gRPC OK] match | {}ms | resultCount={}", Duration.between(start, Instant.now()).toMillis(), request.getDescriptionsCount());
             responseObserver.onNext(builder.build());
             responseObserver.onCompleted();
+            outcome = "ok";
         } catch (Exception e) {
             log.error("[gRPC FAIL] match | {}ms | error={}", Duration.between(start, Instant.now()).toMillis(), e.getMessage(), e);
             responseObserver.onError(e);
+        } finally {
+            latencyLog.info("stage=grpc outcome={} mode={} count={} unique={} preprocessMs={} hybridMs={} poolMs={} poolSize={} resultsMs={} fallback={} totalMs={}",
+                outcome, mode, request.getDescriptionsCount(), uniqueCount, preprocessMs, hybridMs, poolMs, poolSize,
+                resultsMs, hybridFallback, elapsedMs(started));
+            if (previousRequestId == null) { MDC.remove("matchRequestId"); }
+            else { MDC.put("matchRequestId", previousRequestId); }
         }
+    }
+
+    private static long elapsedMs(long started) {
+        return java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
     }
 
     private HybridAttempt tryHybrid(UUID companyId, List<QueryFeatures> features, boolean requested) {

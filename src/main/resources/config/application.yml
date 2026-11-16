@@ -130,6 +130,8 @@ jhipster:
 
 material-matching:
   search:
+    reranker:
+      concurrency: ${MATERIAL_SEARCH_RERANKER_CONCURRENCY:8}
     online-evaluation:
       enabled: false
       kill-switch: false

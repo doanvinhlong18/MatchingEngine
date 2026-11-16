@@ -9,6 +9,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
@@ -21,6 +23,7 @@ import vn.softdreams.materialmatchingservice.retrieval.CandidateUnionService;
 @Service
 @ConditionalOnProperty(prefix = "material-matching.search", name = "enabled", havingValue = "true")
 public class HybridMaterialSearchService {
+    private static final Logger latencyLog = LoggerFactory.getLogger("MATERIAL_MATCH_LATENCY");
     private static final QueryNormalizer NORMALIZER = new QueryNormalizer();
     private final MaterialSearchProperties properties;
     private final CdcSourceRegistry sourceRegistry;
@@ -51,13 +54,23 @@ public class HybridMaterialSearchService {
         }
         CdcSourceRegistry.Source source = sourceRegistry.findByRoutingKey(routingKey)
             .orElseThrow(() -> new SearchUnavailableException("No CDC source for routing key " + routingKey));
+        long started = System.nanoTime();
+        long embeddingMs = -1, elasticsearchMs = -1, rankingMs = -1, rerankerMs = -1;
+        int rerankRequests = 0, vectorCount = 0;
+        String outcome = "error";
+        try {
+        long stageStarted = System.nanoTime();
         List<float[]> vectors = queryVectors(features);
+        embeddingMs = elapsedMs(stageStarted);
+        vectorCount = vectors == null ? 0 : vectors.size();
         List<MaterialSearchQuery> queries = new ArrayList<>(features.size());
         for (int i = 0; i < features.size(); i++) {
             QueryFeatures query = features.get(i);
             queries.add(toSearchQuery(query, vectors == null ? null : vectors.get(i)));
         }
+        stageStarted = System.nanoTime();
         List<HybridSearchBranches> branches = store.search(source.getSourceId(), companyId.toString(), queries);
+        elasticsearchMs = elapsedMs(stageStarted);
         List<List<HybridMaterialCandidate>> shortlists = new ArrayList<>(features.size());
         int shortlistSize = properties.getReranker().isEnabled()
             ? Math.max(5, properties.getReranker().getShortlistSize()) : 5;
@@ -66,12 +79,25 @@ public class HybridMaterialSearchService {
             List<HybridMaterialCandidate> validated = validateAttributes(features.get(i), ranked);
             shortlists.add(new ArrayList<>(validated.subList(0, Math.min(shortlistSize, validated.size()))));
         }
-        rerank(features, shortlists);
+        rankingMs = elapsedMs(stageStarted);
+        stageStarted = System.nanoTime();
+        rerankRequests = rerank(features, shortlists);
+        rerankerMs = elapsedMs(stageStarted);
         List<List<HybridMaterialCandidate>> results = new ArrayList<>(shortlists.size());
         for (List<HybridMaterialCandidate> shortlist : shortlists) {
             results.add(new ArrayList<>(shortlist.subList(0, Math.min(5, shortlist.size()))));
         }
+        outcome = "ok";
         return results;
+        } finally {
+            latencyLog.info("stage=hybrid outcome={} count={} vectorCount={} embeddingBatches={} embeddingMs={} elasticsearchMs={} rankingMs={} rerankRequests={} rerankerMs={} totalMs={}",
+                outcome, features.size(), vectorCount, vectorCount == 0 ? 0 : (vectorCount + Math.max(1, properties.getEmbedding().getBatchSize()) - 1) / Math.max(1, properties.getEmbedding().getBatchSize()),
+                embeddingMs, elasticsearchMs, rankingMs, rerankRequests, rerankerMs, elapsedMs(started));
+        }
+    }
+
+    private static long elapsedMs(long started) {
+        return java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
     }
 
     public boolean isReady() {
@@ -178,12 +204,12 @@ public class HybridMaterialSearchService {
         return accepted;
     }
 
-    private void rerank(List<QueryFeatures> queries, List<List<HybridMaterialCandidate>> shortlists) {
-        if (!properties.getReranker().isEnabled()) { return; }
+    private int rerank(List<QueryFeatures> queries, List<List<HybridMaterialCandidate>> shortlists) {
+        if (!properties.getReranker().isEnabled()) { return 0; }
         RerankerClient client = rerankerClient.getIfAvailable();
         if (client == null) {
             meterRegistry.counter("material_matching.reranker.fallback", "reason", "client_unavailable").increment(shortlists.size());
-            return;
+            return 0;
         }
         List<RerankRequest> requests = new ArrayList<>();
         List<Integer> requestIndexes = new ArrayList<>();
@@ -207,16 +233,16 @@ public class HybridMaterialSearchService {
             requests.add(new RerankRequest(queries.get(i).getOriginalText(), texts));
             requestIndexes.add(i);
         }
-        if (requests.isEmpty()) { return; }
+        if (requests.isEmpty()) { return 0; }
         List<RerankOutcome> outcomes;
         try { outcomes = client.rerank(requests); }
         catch (RuntimeException error) {
             meterRegistry.counter("material_matching.reranker.fallback", "reason", "batch_error").increment(requests.size());
-            return;
+            return requests.size();
         }
         if (outcomes.size() != requests.size()) {
             meterRegistry.counter("material_matching.reranker.fallback", "reason", "invalid_batch_size").increment(requests.size());
-            return;
+            return requests.size();
         }
         for (int i = 0; i < outcomes.size(); i++) {
             RerankOutcome outcome = outcomes.get(i);
@@ -246,6 +272,7 @@ public class HybridMaterialSearchService {
             sortFinal(reranked, true);
             shortlists.set(queryIndex, reranked);
         }
+        return requests.size();
     }
 
     private boolean isAmbiguous(List<HybridMaterialCandidate> shortlist) {

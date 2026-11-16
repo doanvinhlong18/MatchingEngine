@@ -20,12 +20,15 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.annotation.PreDestroy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnProperty(prefix = "material-matching.search.reranker", name = "enabled", havingValue = "true")
 public class TeiRerankerClient implements RerankerClient {
+    private static final Logger latencyLog = LoggerFactory.getLogger("MATERIAL_MATCH_LATENCY");
     private final MaterialSearchProperties.Reranker properties;
     private final ObjectMapper objectMapper;
     private final MeterRegistry meterRegistry;
@@ -37,9 +40,12 @@ public class TeiRerankerClient implements RerankerClient {
 
     public TeiRerankerClient(MaterialSearchProperties searchProperties, ObjectMapper objectMapper, MeterRegistry meterRegistry) {
         this.properties = searchProperties.getReranker();
+        if (properties.getConcurrency() < 1) {
+            throw new IllegalArgumentException("material-matching.search.reranker.concurrency must be positive");
+        }
         this.objectMapper = objectMapper;
         this.meterRegistry = meterRegistry;
-        this.executor = Executors.newFixedThreadPool(Math.max(1, properties.getConcurrency()), runnable -> {
+        this.executor = Executors.newFixedThreadPool(properties.getConcurrency(), runnable -> {
             Thread thread = new Thread(runnable, "tei-reranker");
             thread.setDaemon(true);
             return thread;
@@ -56,19 +62,71 @@ public class TeiRerankerClient implements RerankerClient {
 
     @Override
     public List<RerankOutcome> rerank(List<RerankRequest> requests) {
-        List<CompletableFuture<RerankOutcome>> futures = new ArrayList<>(requests.size());
+        long batchStarted = System.nanoTime();
+        List<CompletableFuture<TimedOutcome>> futures = new ArrayList<>(requests.size());
         for (RerankRequest request : requests) {
-            futures.add(CompletableFuture.supplyAsync(() -> one(request), executor));
+            long submitted = System.nanoTime();
+            futures.add(CompletableFuture.supplyAsync(() -> {
+                long executionStarted = System.nanoTime();
+                TimedOutcome timed = new TimedOutcome();
+                timed.queueMs = elapsedMs(submitted, executionStarted);
+                timed.outcome = one(request, timed);
+                timed.serviceMs = elapsedMs(executionStarted, System.nanoTime());
+                return timed;
+            }, executor));
         }
         List<RerankOutcome> output = new ArrayList<>(requests.size());
-        for (CompletableFuture<RerankOutcome> future : futures) {
-            try { output.add(future.join()); }
-            catch (RuntimeException error) { output.add(failure("client_error")); }
+        long queueTotal = 0, queueMin = Long.MAX_VALUE, queueMax = 0;
+        long serviceTotal = 0, serviceMin = Long.MAX_VALUE, serviceMax = 0;
+        long httpTotal = 0, httpMin = Long.MAX_VALUE, httpMax = 0;
+        int successes = 0, timeouts = 0;
+        Map<String, Integer> failures = new LinkedHashMap<>();
+        for (CompletableFuture<TimedOutcome> future : futures) {
+            TimedOutcome timed;
+            try { timed = future.join(); }
+            catch (RuntimeException error) {
+                timed = new TimedOutcome();
+                timed.outcome = failure("client_error");
+            }
+            output.add(timed.outcome);
+            queueTotal += timed.queueMs;
+            queueMin = Math.min(queueMin, timed.queueMs);
+            queueMax = Math.max(queueMax, timed.queueMs);
+            serviceTotal += timed.serviceMs;
+            serviceMin = Math.min(serviceMin, timed.serviceMs);
+            serviceMax = Math.max(serviceMax, timed.serviceMs);
+            httpTotal += timed.httpMs;
+            httpMin = Math.min(httpMin, timed.httpMs);
+            httpMax = Math.max(httpMax, timed.httpMs);
+            if (timed.outcome.isSuccess()) { successes++; }
+            else {
+                String reason = timed.outcome.getFailureReason();
+                failures.merge(reason, 1, Integer::sum);
+                if ("timeout".equals(reason)) { timeouts++; }
+            }
+        }
+        int count = requests.size();
+        if (count > 0) {
+            latencyLog.info("stage=reranker count={} concurrency={} success={} timeout={} failures={} queueMinMs={} queueAvgMs={} queueMaxMs={} serviceMinMs={} serviceAvgMs={} serviceMaxMs={} httpMinMs={} httpAvgMs={} httpMaxMs={} totalMs={}",
+                count, properties.getConcurrency(), successes, timeouts, failures,
+                queueMin, queueTotal / count, queueMax, serviceMin, serviceTotal / count, serviceMax,
+                httpMin, httpTotal / count, httpMax, elapsedMs(batchStarted, System.nanoTime()));
         }
         return output;
     }
 
-    private RerankOutcome one(RerankRequest request) {
+    private static long elapsedMs(long started, long ended) {
+        return TimeUnit.NANOSECONDS.toMillis(ended - started);
+    }
+
+    private static class TimedOutcome {
+        private RerankOutcome outcome;
+        private long queueMs;
+        private long serviceMs;
+        private long httpMs;
+    }
+
+    private RerankOutcome one(RerankRequest request, TimedOutcome timed) {
         long started = System.nanoTime();
         if (!circuitBreaker.tryAcquire()) {
             meterRegistry.counter("material_matching.reranker.circuit_rejected").increment();
@@ -92,7 +150,10 @@ public class TeiRerankerClient implements RerankerClient {
             if (token != null && !token.trim().isEmpty()) {
                 builder.header("Authorization", token.startsWith("Bearer ") ? token : "Bearer " + token);
             }
-            HttpResponse<String> response = client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+            long httpStarted = System.nanoTime();
+            HttpResponse<String> response;
+            try { response = client.send(builder.build(), HttpResponse.BodyHandlers.ofString()); }
+            finally { timed.httpMs = elapsedMs(httpStarted, System.nanoTime()); }
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 if (isTransient(response.statusCode())) { recordFailure(); } else { recordSuccess(); }
                 return failure("http_" + response.statusCode());

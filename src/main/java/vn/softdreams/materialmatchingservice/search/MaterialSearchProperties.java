@@ -192,7 +192,7 @@ public class MaterialSearchProperties {
         private Duration connectTimeout = Duration.ofSeconds(2);
         private Duration requestTimeout = Duration.ofSeconds(5);
         private int shortlistSize = 5;
-        private int concurrency = 4;
+        private int concurrency;
         private double ambiguityMargin = 0.01d;
         private int circuitWindowSize = 20;
         private int circuitMinimumCalls = 10;

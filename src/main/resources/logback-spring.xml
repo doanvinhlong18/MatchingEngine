@@ -12,6 +12,26 @@
     <springProperty scope="context" name="EVAL_TOTAL_SIZE_CAP"
                     source="material-matching.search.online-evaluation.total-size-cap" defaultValue="3GB"/>
 
+    <property name="MATCH_LATENCY_LOG_DIR" value="${MATCH_LATENCY_LOG_DIR:-logs}"/>
+
+    <appender name="MATCH_LATENCY_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${MATCH_LATENCY_LOG_DIR}/material-match-latency.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${MATCH_LATENCY_LOG_DIR}/material-match-latency.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+            <maxFileSize>100MB</maxFileSize>
+            <maxHistory>14</maxHistory>
+            <totalSizeCap>2GB</totalSizeCap>
+        </rollingPolicy>
+        <encoder>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level requestId=%X{matchRequestId} %msg%n</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <logger name="MATERIAL_MATCH_LATENCY" level="INFO" additivity="false">
+        <appender-ref ref="MATCH_LATENCY_FILE"/>
+    </logger>
+
     <appender name="EVALUATION_CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
             <pattern>%msg%n</pattern>

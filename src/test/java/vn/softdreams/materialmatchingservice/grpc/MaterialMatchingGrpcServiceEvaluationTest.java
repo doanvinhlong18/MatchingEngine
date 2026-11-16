@@ -125,6 +125,47 @@ class MaterialMatchingGrpcServiceEvaluationTest {
     }
 
     @Test
+    void duplicateDescriptionsOnlyReachHybridOnceAndKeepBothResults() {
+        properties.setMode(MaterialSearchProperties.Mode.HYBRID);
+        when(evaluation.assign("eb99-gr1", COMPANY.toString(), "dedup"))
+            .thenReturn(OnlineEvaluationAssignment.ineligible());
+        when(hybridSearch.search(any(), anyString(), anyList())).thenReturn(List.of(
+            List.of(hybridCandidate()), Collections.emptyList()));
+        CapturingObserver<MatchResponse> observer = new CapturingObserver<>();
+
+        service.match(request("dedup", "but bi", "giay a4", "but bi", "giay a4"), observer);
+
+        assertThat(observer.error).isNull();
+        assertThat(observer.value.getResultsCount()).isEqualTo(2);
+        assertThat(observer.value.getResultsOrThrow("but bi").getConfidence()).isEqualTo(0.9d);
+        assertThat(observer.value.getResultsOrThrow("giay a4").getConfidence()).isEqualTo(0.8d);
+        ArgumentCaptor<List<QueryFeatures>> captured = ArgumentCaptor.forClass(List.class);
+        verify(hybridSearch).search(org.mockito.ArgumentMatchers.eq(COMPANY), anyString(), captured.capture());
+        assertThat(captured.getValue()).hasSize(2);
+        verify(candidateRepository).findCandidatePool(COMPANY);
+    }
+
+    @Test
+    void duplicateDescriptionsReuseTreatmentExposureAfterHybridDeduplication() {
+        properties.setMode(MaterialSearchProperties.Mode.LEGACY);
+        when(evaluation.assign("eb99-gr1", COMPANY.toString(), "dedup-treatment"))
+            .thenReturn(new OnlineEvaluationAssignment(true, OnlineEvaluationVariant.TREATMENT, "assignment", "eb99-gr1"));
+        when(hybridSearch.search(any(), anyString(), anyList())).thenReturn(List.of(List.of(hybridCandidate())));
+        CapturingObserver<MatchResponse> observer = new CapturingObserver<>();
+
+        service.match(request("dedup-treatment", "but bi", "but bi"), observer);
+
+        assertThat(observer.error).isNull();
+        assertThat(observer.value.getResultsOrThrow("but bi").getEvaluationExposureId()).isEqualTo("exposure-1");
+        ArgumentCaptor<List<QueryFeatures>> captured = ArgumentCaptor.forClass(List.class);
+        verify(hybridSearch).search(org.mockito.ArgumentMatchers.eq(COMPANY), anyString(), captured.capture());
+        assertThat(captured.getValue()).hasSize(1);
+        verify(evaluation).recordExposure(any(), org.mockito.ArgumentMatchers.eq(OnlineEvaluationVariant.TREATMENT),
+            anyString(), anyString(), anyString(), org.mockito.ArgumentMatchers.eq("HYBRID"), anyBoolean(),
+            nullable(String.class), anyLong(), anyList());
+    }
+
+    @Test
     void treatmentForcesHybridEvenWhenGlobalModeIsLegacy() {
         properties.setMode(MaterialSearchProperties.Mode.LEGACY);
         OnlineEvaluationAssignment assignment = new OnlineEvaluationAssignment(true,

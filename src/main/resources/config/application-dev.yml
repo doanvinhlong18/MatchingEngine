@@ -150,7 +150,6 @@ material-matching:
       connect-timeout: 2s
       request-timeout: 5s
       shortlist-size: 5
-      concurrency: 4
       ambiguity-margin: 0.01
       circuit-window-size: 20
       circuit-minimum-calls: 10

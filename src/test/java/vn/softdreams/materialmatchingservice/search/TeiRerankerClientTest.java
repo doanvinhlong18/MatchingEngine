@@ -103,6 +103,7 @@ class TeiRerankerClientTest {
         AtomicInteger calls = new AtomicInteger();
         start(exchange -> { calls.incrementAndGet(); respond(exchange, 503, "{}"); });
         MaterialSearchProperties properties = new MaterialSearchProperties();
+        properties.getReranker().setConcurrency(4);
         properties.getReranker().setEndpoint("http://127.0.0.1:" + server.getAddress().getPort());
         properties.getReranker().setCircuitMinimumCalls(10);
         properties.getReranker().setCircuitFailureRateThreshold(0.5d);
@@ -122,6 +123,7 @@ class TeiRerankerClientTest {
     private TeiRerankerClient client() { return client(Duration.ofSeconds(2)); }
     private TeiRerankerClient client(Duration timeout) {
         MaterialSearchProperties properties = new MaterialSearchProperties();
+        properties.getReranker().setConcurrency(4);
         properties.getReranker().setEndpoint("http://127.0.0.1:" + server.getAddress().getPort());
         properties.getReranker().setRequestTimeout(timeout); properties.getReranker().setConnectTimeout(Duration.ofSeconds(1));
         client = new TeiRerankerClient(properties, mapper, new SimpleMeterRegistry()); return client;
