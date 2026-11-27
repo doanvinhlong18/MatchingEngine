@@ -29,6 +29,8 @@ import vn.softdreams.grpc.materialmatching.MaterialMatchingServiceGrpc;
 import vn.softdreams.materialmatchingservice.domain.Candidate;
 import vn.softdreams.materialmatchingservice.domain.MaterialGoodsCandidateRow;
 import vn.softdreams.materialmatchingservice.domain.MaterialGoodsMappingHistory;
+import vn.softdreams.materialmatchingservice.habit.HabitProperties;
+import vn.softdreams.materialmatchingservice.habit.HabitRankingService;
 import vn.softdreams.materialmatchingservice.query.QueryFeatures;
 import vn.softdreams.materialmatchingservice.query.QueryProcessor;
 import vn.softdreams.materialmatchingservice.repository.MaterialGoodsCandidateRepository;
@@ -87,6 +89,12 @@ public class MaterialMatchingGrpcServiceImpl extends MaterialMatchingServiceGrpc
     @Autowired
     private OnlineEvaluationService onlineEvaluationService;
 
+    @Autowired
+    private HabitRankingService habitRankingService;
+
+    @Autowired
+    private HabitProperties habitProperties;
+
     @Override
     public void match(MatchRequest request, StreamObserver<MatchResponse> responseObserver) {
         Instant start = Instant.now();
@@ -143,12 +151,16 @@ public class MaterialMatchingGrpcServiceImpl extends MaterialMatchingServiceGrpc
             poolSize = pool.size();
             long resultsStarted = System.nanoTime();
             MatchResponse.Builder builder = MatchResponse.newBuilder();
+            Map<String, QueryFeatures> featureMap = new LinkedHashMap<>();
+            java.util.Set<String> exactTop1 = new java.util.HashSet<>();
             for (int i = 0; i < descriptions.size(); i++) {
                 String description = descriptions.get(i);
                 boolean rowUsesHybrid = serveHybridWhenAvailable && !hybridAttempt.candidates.get(i).isEmpty();
                 SearchResult searchResult = rowUsesHybrid
                     ? matchHybrid(hybridAttempt.candidates.get(i))
                     : matchLegacy(features.get(i), pool);
+                featureMap.put(description, features.get(i));
+                if (searchResult.exactTop1) { exactTop1.add(description); }
                 if (assignment.isEligible()) {
                     OnlineEvaluationVariant servedVariant = assignment.isTreatment()
                         ? (rowUsesHybrid ? OnlineEvaluationVariant.TREATMENT : OnlineEvaluationVariant.TREATMENT_FALLBACK)
@@ -168,6 +180,9 @@ public class MaterialMatchingGrpcServiceImpl extends MaterialMatchingServiceGrpc
                     logShadow(description, searchResult.result, hybridAttempt.candidates.get(i));
                 }
             }
+
+            builder.putAllResults(habitRankingService.apply(companyId, request.getUserId(), featureMap,
+                builder.getResultsMap(), exactTop1, !assignment.isEligible()));
 
             resultsMs = elapsedMs(resultsStarted);
             log.info("[gRPC OK] match | {}ms | resultCount={}", Duration.between(start, Instant.now()).toMillis(), request.getDescriptionsCount());
@@ -350,6 +365,11 @@ public class MaterialMatchingGrpcServiceImpl extends MaterialMatchingServiceGrpc
             evaluationLogged = onlineEvaluationService.recordFeedback(request);
         } catch (RuntimeException error) {
             log.error("Online evaluation feedback logging failed; history persistence will still be attempted", error);
+        }
+        if (habitProperties.isFeedbackSourceBe()) {
+            responseObserver.onNext(MappingFeedbackResponse.newBuilder().setSuccess(evaluationLogged).build());
+            responseObserver.onCompleted();
+            return;
         }
         try {
             String selectedId = request.getSelectedMaterialGoodsId();

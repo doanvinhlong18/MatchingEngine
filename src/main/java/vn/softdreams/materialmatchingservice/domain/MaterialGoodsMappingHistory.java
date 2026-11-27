@@ -17,8 +17,8 @@ import vn.softdreams.materialmatchingservice.domain.MaterialGoodsCandidateRow;
 
 /**
  * Feedback log (material-goods-matching-plan.md muc 8.2) - table lives in the same physical
- * SQL Server DB as MaterialGoods, created via BE's dbchangelog/table/ process, but is owned
- * and queried only by Material Matching Service through its own routed datasource.
+ * SQL Server DB as MaterialGoods. BE writes explicit invoice decisions in the invoice
+ * transaction; the Engine reads them through its routed datasource and maintains memory.
  *
  * <p>Also hosts the @SqlResultSetMapping definitions used by MaterialGoodsCandidateRepository's
  * native queries against MaterialGoods/Unit/MaterialGoodsConvertUnit (mirrors how core-model.jar's

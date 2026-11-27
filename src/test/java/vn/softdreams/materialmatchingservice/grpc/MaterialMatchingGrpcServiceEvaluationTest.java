@@ -32,6 +32,8 @@ import vn.softdreams.materialmatchingservice.config.multirouting.MaterialMatchin
 import vn.softdreams.materialmatchingservice.domain.Candidate;
 import vn.softdreams.materialmatchingservice.domain.MaterialGoodsCandidateRow;
 import vn.softdreams.materialmatchingservice.domain.MaterialGoodsMappingHistory;
+import vn.softdreams.materialmatchingservice.habit.HabitProperties;
+import vn.softdreams.materialmatchingservice.habit.HabitRankingService;
 import vn.softdreams.materialmatchingservice.query.QueryFeatures;
 import vn.softdreams.materialmatchingservice.query.QueryProcessor;
 import vn.softdreams.materialmatchingservice.repository.MaterialGoodsCandidateRepository;
@@ -97,6 +99,11 @@ class MaterialMatchingGrpcServiceEvaluationTest {
         ReflectionTestUtils.setField(service, "hybridSearchService", hybridSearch);
         ReflectionTestUtils.setField(service, "sourceRegistry", sourceRegistry);
         ReflectionTestUtils.setField(service, "onlineEvaluationService", evaluation);
+        ReflectionTestUtils.setField(service, "habitProperties", new HabitProperties());
+        HabitRankingService habitRankingService = mock(HabitRankingService.class);
+        when(habitRankingService.apply(any(), anyString(), any(), any(), any(), anyBoolean()))
+            .thenAnswer(invocation -> invocation.getArgument(3));
+        ReflectionTestUtils.setField(service, "habitRankingService", habitRankingService);
         MaterialMatchingDataSourceContextHolder.set("133_1");
     }
 
@@ -258,6 +265,19 @@ class MaterialMatchingGrpcServiceEvaluationTest {
         assertThat(saved.getValue().getWasTop1()).isTrue();
         assertThat(saved.getValue().getWasAutoMatched()).isFalse();
         assertThat(observer.value.getSuccess()).isTrue();
+    }
+
+    @Test
+    void beOwnedHistoryNeverDuplicatesFeedbackEvenWithoutExposure() {
+        ((HabitProperties) ReflectionTestUtils.getField(service, "habitProperties")).setFeedbackSourceBe(true);
+        CapturingObserver<MappingFeedbackResponse> observer = new CapturingObserver<>();
+
+        service.submitFeedback(MappingFeedbackRequest.newBuilder()
+            .setCompanyId(COMPANY.toString()).setSelectedMaterialGoodsId(MATERIAL.toString()).build(), observer);
+
+        assertThat(observer.error).isNull();
+        assertThat(observer.value.getSuccess()).isFalse();
+        verify(historyRepository, never()).save(any());
     }
 
     @Test

@@ -129,6 +129,15 @@ jhipster:
     name: 'materialMatchingServiceApp'
 
 material-matching:
+  habit:
+    worker-enabled: ${MATERIAL_HABIT_WORKER_ENABLED:false}
+    shadow-enabled: ${MATERIAL_HABIT_SHADOW_ENABLED:false}
+    serve-enabled: ${MATERIAL_HABIT_SERVE_ENABLED:false}
+    feedback-source-be: ${MATERIAL_HABIT_FEEDBACK_SOURCE_BE:false}
+    poll-delay-ms: ${MATERIAL_HABIT_POLL_DELAY_MS:1000}
+    user-max-boost: ${MATERIAL_HABIT_USER_MAX_BOOST:0.03}
+    company-max-boost: ${MATERIAL_HABIT_COMPANY_MAX_BOOST:0.01}
+    maximum-gap: ${MATERIAL_HABIT_MAXIMUM_GAP:0.05}
   search:
     reranker:
       concurrency: ${MATERIAL_SEARCH_RERANKER_CONCURRENCY:8}
