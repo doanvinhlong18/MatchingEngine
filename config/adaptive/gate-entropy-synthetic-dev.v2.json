@@ -1,0 +1,17 @@
+{
+  "schema_version": 2,
+  "calibrated": true,
+  "method": "top5-score-entropy.v1",
+  "score_source": "attribute-adjusted-rrf-top5.v1",
+  "policy_version": "dev-entropy-a001cd310d4f.v2",
+  "embedding_model_id": "intfloat/multilingual-e5-small@919cfbe11fbf4f1b9bb321007c46c14feaf84227",
+  "temperature": 0.05,
+  "max_normalized_entropy": 0.74,
+  "accepted_samples": 121,
+  "dev_precision": 0.9917355371900827,
+  "precision_target": 0.99,
+  "minimum_samples": 30,
+  "dev_queries": 174,
+  "label_scope": "synthetic-dev; validate on target traffic before rollout",
+  "source_report_sha256": "a001cd310d4f24f0ae3dfc2399d4cea4981803e68dc112c81324b62e5a994e31"
+}

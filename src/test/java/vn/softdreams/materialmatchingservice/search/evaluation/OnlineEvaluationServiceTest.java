@@ -19,6 +19,25 @@ import vn.softdreams.grpc.materialmatching.Top1Rating;
 import vn.softdreams.materialmatchingservice.search.MaterialSearchProperties;
 
 class OnlineEvaluationServiceTest {
+    @Test
+    void adaptiveEvaluationNeedsJointInsteadOfGteAndRecordsNoneAsAbstention() throws Exception {
+        searchProperties.getReranker().setEnabled(false);
+        searchProperties.getJointMatcher().setEnabled(true);
+        searchProperties.getOnlineEvaluation().setTreatmentMode(MaterialSearchProperties.Mode.ADAPTIVE);
+        service.validateConfiguration();
+        vn.softdreams.materialmatchingservice.search.AdaptiveQueryResult none =
+            new vn.softdreams.materialmatchingservice.search.AdaptiveQueryResult(
+                vn.softdreams.materialmatchingservice.search.AdaptiveQueryResult.Decision.MODEL_NONE,
+                List.of(), "model_none", "exact-only.v1", java.util.Map.of("semanticAvailable", true), 0.92);
+        OnlineEvaluationAssignment assignment = new OnlineEvaluationAssignment(true, OnlineEvaluationVariant.TREATMENT, "fixture", "fixture-source");
+        service.recordAdaptiveExposure(assignment, OnlineEvaluationVariant.TREATMENT, COMPANY, "user", "query",
+            false, null, 100, List.of(), none);
+        JsonNode event = objectMapper.readTree(events.get(0));
+        assertThat(event.path("outcome").asText()).isEqualTo("ABSTAINED");
+        assertThat(event.path("adaptive").path("noneProbability").asDouble()).isEqualTo(0.92);
+        assertThat(event.path("rerankerModelRevision").isNull()).isTrue();
+        assertThat(event.path("fallbackReason").isNull()).isTrue();
+    }
     private static final String COMPANY = "00000000-0000-0000-0000-000000000101";
     private static final String MATERIAL = "00000000-0000-0000-0000-000000000201";
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -139,6 +158,15 @@ class OnlineEvaluationServiceTest {
             assertThat(meter.getId().getTags()).allSatisfy(tag ->
                 assertThat(tag.getValue()).doesNotContain(COMPANY, "invoice-raw", "item-raw", MATERIAL));
         }
+    }
+
+    @Test
+    void exposureRemainsOneJsonLineWhenGlobalMapperUsesPrettyPrinting() {
+        objectMapper.enable(com.fasterxml.jackson.databind.SerializationFeature.INDENT_OUTPUT);
+        OnlineEvaluationAssignment assignment = new OnlineEvaluationAssignment(true, OnlineEvaluationVariant.CONTROL, "fixture", "source");
+        service.recordExposure(assignment, OnlineEvaluationVariant.CONTROL, COMPANY, "user", "query", "LEGACY", false,
+            null, 1, List.of(candidate(MATERIAL, 1)));
+        assertThat(events.get(0)).doesNotContain("\n", "\r");
     }
 
     private OnlineEvaluationCandidate candidate(String id, int rank) {

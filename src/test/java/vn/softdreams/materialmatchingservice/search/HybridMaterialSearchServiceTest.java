@@ -31,6 +31,23 @@ class HybridMaterialSearchServiceTest {
     private final AttributeExtractor extractor = new AttributeExtractor();
 
     @Test
+    void adaptiveBaselineEmbedsEveryQueryAndNeverCallsGte() {
+        MaterialSearchProperties properties = properties(true, true);
+        HybridSearchBranches branches = branches(document("But bi xanh", "MG-1"), document("Giay A4", "MG-2"));
+        ElasticsearchMaterialStore store = store(branches);
+        when(store.search(eq("test"), eq(COMPANY_ID.toString()), anyList())).thenReturn(List.of(branches, branches));
+        EmbeddingProvider embeddings = mock(EmbeddingProvider.class);
+        when(embeddings.embedQueries(anyList())).thenReturn(List.of(new float[384], new float[384]));
+        RerankerClient gte = mock(RerankerClient.class);
+        QueryFeatures easy = new QueryFeatures("But bi xanh", "but bi xanh", "BUT BI XANH", List.of("but", "bi", "xanh"), Collections.emptyMap());
+        QueryFeatures hard = new QueryFeatures("Do dung viet", "do dung viet", "DO DUNG VIET", List.of("do", "dung", "viet"), Collections.emptyMap());
+        List<HybridBaselineResult> results = service(properties, store, embeddings, gte).searchBaseline(COMPANY_ID, "test", List.of(easy, hard));
+        assertThat(results).hasSize(2);
+        org.mockito.Mockito.verify(embeddings).embedQueries(List.of("but bi xanh", "do dung viet"));
+        verifyNoInteractions(gte);
+    }
+
+    @Test
     void hardConflictIsDemotedBelowCompatibleCandidatesEvenWhenRerankerPrefersIt() {
         MaterialSearchProperties properties = properties(true, true);
         ElasticsearchMaterialStore store = store(branches(

@@ -20,6 +20,25 @@ import org.mockito.ArgumentCaptor;
 
 class ElasticsearchMaterialStoreTest {
     @Test
+    void exactProofCountsEntireTenantAndRejectsDuplicateOrPartialResults() throws Exception {
+        RestClient client = mock(RestClient.class); Response response = mock(Response.class);
+        when(response.getEntity()).thenReturn(new NStringEntity("{\"responses\":[" +
+            "{\"hits\":{\"total\":{\"value\":1,\"relation\":\"eq\"},\"hits\":[{\"_source\":{\"materialGoodsId\":\"id-1\"}}]}}," +
+            "{\"hits\":{\"total\":{\"value\":2,\"relation\":\"eq\"},\"hits\":[]}}," +
+            "{\"timed_out\":true,\"hits\":{\"total\":{\"value\":1,\"relation\":\"eq\"},\"hits\":[{\"_source\":{\"materialGoodsId\":\"id-1\"}}]}}]}", ContentType.APPLICATION_JSON));
+        when(client.performRequest(any(Request.class))).thenReturn(response);
+        ElasticsearchMaterialStore store = new ElasticsearchMaterialStore(client, new ObjectMapper(), new MaterialSearchProperties(), new SimpleMeterRegistry());
+        MaterialSearchDocument document = new MaterialSearchDocument(); document.setMaterialGoodsId("id-1");
+        document.setMaterialGoodsName("But bi"); document.setMaterialGoodsCode("BB01");
+        java.util.List<String> unique = store.uniqueExactCandidates("source", "tenant", java.util.List.of(document, document, document));
+        assertThat(unique.get(0)).isEqualTo("id-1"); assertThat(unique.get(1)).isNull(); assertThat(unique.get(2)).isNull();
+        ArgumentCaptor<Request> request = ArgumentCaptor.forClass(Request.class); verify(client).performRequest(request.capture());
+        String body = EntityUtils.toString(request.getValue().getEntity());
+        assertThat(body).contains("track_total_hits", "materialGoodsName.raw", "normalizedName", "normalizedCode",
+            "companyId", "tenant", "sourceId", "isActive");
+    }
+
+    @Test
     void countActiveBuildsValidTermQuery() throws Exception {
         RestClient client = mock(RestClient.class);
         Response response = mock(Response.class);

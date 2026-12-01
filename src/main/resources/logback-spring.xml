@@ -58,6 +58,20 @@
         <appender-ref ref="EVALUATION_FILE"/>
     </logger>
 
+    <appender name="ADAPTIVE_TRACE_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${MATCH_LATENCY_LOG_DIR}/material-adaptive-trace.jsonl</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${MATCH_LATENCY_LOG_DIR}/material-adaptive-trace.%d{yyyy-MM-dd}.%i.jsonl.gz</fileNamePattern>
+            <maxFileSize>100MB</maxFileSize>
+            <maxHistory>14</maxHistory>
+            <totalSizeCap>2GB</totalSizeCap>
+        </rollingPolicy>
+        <encoder><pattern>%msg%n</pattern><charset>UTF-8</charset></encoder>
+    </appender>
+    <logger name="MATERIAL_ADAPTIVE_TRACE" level="INFO" additivity="false">
+        <appender-ref ref="ADAPTIVE_TRACE_FILE"/>
+    </logger>
+
     <root level="INFO">
         <appender-ref ref="CONSOLE"/>
     </root>

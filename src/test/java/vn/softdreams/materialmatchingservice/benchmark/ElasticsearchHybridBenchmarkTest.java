@@ -118,7 +118,7 @@ class ElasticsearchHybridBenchmarkTest {
         }
     }
 
-    private EmbeddingProvider embeddingProvider(String providerName, MaterialSearchProperties properties) {
+    EmbeddingProvider embeddingProvider(String providerName, MaterialSearchProperties properties) {
         if ("tei".equals(providerName)) {
             properties.getEmbedding().setProvider("tei");
             properties.getEmbedding().setEndpoint(System.getProperty("hybrid.teiEndpoint", "http://localhost:8093"));
@@ -130,7 +130,7 @@ class ElasticsearchHybridBenchmarkTest {
         return new LocalOnnxEmbeddingProvider(properties, metrics);
     }
 
-    private void indexCatalog(JsonNode rows, EmbeddingProvider embeddings, ElasticsearchMaterialStore store) {
+    void indexCatalog(JsonNode rows, EmbeddingProvider embeddings, ElasticsearchMaterialStore store) {
         QueryNormalizer normalizer = new QueryNormalizer();
         List<MaterialSearchDocument> documents = new ArrayList<>();
         List<String> texts = new ArrayList<>();
@@ -233,7 +233,7 @@ class ElasticsearchHybridBenchmarkTest {
         return new Report(payload, summary, gate);
     }
 
-    private HybridMaterialSearchService searchService(MaterialSearchProperties properties, ElasticsearchMaterialStore store,
+    HybridMaterialSearchService searchService(MaterialSearchProperties properties, ElasticsearchMaterialStore store,
         EmbeddingProvider provider, RerankerClient reranker) {
         StaticListableBeanFactory factory = new StaticListableBeanFactory(); factory.addBean("embeddingProvider", provider);
         if (reranker != null) { factory.addBean("rerankerClient", reranker); }
@@ -248,7 +248,7 @@ class ElasticsearchHybridBenchmarkTest {
         return new CdcSourceRegistry(normalizer);
     }
 
-    private QueryProcessor queryProcessor(List<MaterialAlias> aliases) {
+    QueryProcessor queryProcessor(List<MaterialAlias> aliases) {
         MaterialAliasRepository repository = mock(MaterialAliasRepository.class); when(repository.findApplicableAliases(any(UUID.class))).thenReturn(aliases);
         QueryProcessor processor = new QueryProcessor(); ReflectionTestUtils.setField(processor, "queryNormalizer", new QueryNormalizer());
         AliasExpander expander = new AliasExpander(); ReflectionTestUtils.setField(expander, "materialAliasRepository", repository);
@@ -264,7 +264,7 @@ class ElasticsearchHybridBenchmarkTest {
         ReflectionTestUtils.setField(union, "tokenSetRetriever", token); ReflectionTestUtils.setField(union, "fuzzyRetriever", fuzzy); return union;
     }
 
-    private List<MaterialAlias> readAliases(Path path) throws Exception {
+    List<MaterialAlias> readAliases(Path path) throws Exception {
         List<MaterialAlias> result = new ArrayList<>(); for (JsonNode row : mapper.readTree(path.toFile())) {
             MaterialAlias alias = new MaterialAlias(); alias.setId(UUID.fromString(required(row, "id"))); alias.setAlias(required(row, "alias"));
             alias.setCanonicalValue(required(row, "canonicalValue")); alias.setSource(row.path("source").asText("BENCHMARK"));
@@ -272,7 +272,7 @@ class ElasticsearchHybridBenchmarkTest {
         } return result;
     }
 
-    private MaterialSearchProperties properties(String endpoint, String suffix) {
+    MaterialSearchProperties properties(String endpoint, String suffix) {
         MaterialSearchProperties value = new MaterialSearchProperties(); value.setEnabled(true); value.setEndpoint(endpoint);
         value.setPhysicalIndex("material-goods-benchmark-" + suffix); value.setWriteAlias("material-goods-benchmark-write-" + suffix);
         value.setReadAlias("material-goods-benchmark-read-" + suffix); value.getEmbedding().setEnabled(true);
@@ -291,7 +291,7 @@ class ElasticsearchHybridBenchmarkTest {
     private void write(Path path, Object value) throws Exception { if (path.getParent() != null) { Files.createDirectories(path.getParent()); } mapper.writeValue(path.toFile(), value); }
     private boolean has(String name) { return System.getProperty(name) != null && !System.getProperty(name).trim().isEmpty(); }
     private String required(JsonNode row, String field) { String value = row.path(field).asText(null); if (value == null || value.isEmpty()) { throw new IllegalArgumentException("Missing " + field); } return value; }
-    private UUID companyId() { return UUID.fromString("00000000-0000-0000-0000-000000000001"); }
+    UUID companyId() { return UUID.fromString("00000000-0000-0000-0000-000000000001"); }
     private double percent(int value, int total) { return Math.round(10000d * value / total) / 100d; }
     private double percent(double value, int total) { return Math.round(10000d * value / total) / 100d; }
     private double round(double value) { return Math.round(value * 1_000_000d) / 1_000_000d; }

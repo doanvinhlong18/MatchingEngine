@@ -7,6 +7,7 @@
 
 | Nhu cầu | Tài liệu |
 |---|---|
+| Chạy Engine ADAPTIVE với Python server độc lập | [Adaptive runbook](adaptive-matching-runbook.md) |
 | Hiểu nhanh hệ thống, thuật toán và model | [Tổng quan](tong-quan-material-goods-matching-engine.md) |
 | Kiến trúc, nguyên tắc và roadmap | [Architecture plan](material-goods-matching-plan.md) |
 | Checklist code và việc rollout còn lại | [Implementation plan](material-goods-matching-implementation-plan.md) |
@@ -26,22 +27,25 @@ Environment, command-line và IDE Run Configuration có thể ghi đè các giá
 
 | Thuộc tính | Profile `dev` | Khi không có override profile |
 |---|---|---|
-| Search enabled / mode | `true` / `HYBRID` | `false` / `LEGACY` trong `MaterialSearchProperties` |
-| Physical index | `material-goods-v1-000002` | `material-goods-v1-000001` |
+| Search enabled / mode | `true` / `ADAPTIVE` (dev tự nạp adaptive) | `false` / `LEGACY` trong `MaterialSearchProperties` |
+| Physical index | `material-goods-v1-000004` | `material-goods-v1-000001` |
 | Embedding enabled / provider | `true` / `tei` | `false` / `local-onnx` |
-| Attributes / reranker | `true` / `true` | `false` / `false` |
+| Attributes / reranker | `true` / `false` | `false` / `false` |
 | Indexer | `true` | `false` |
 | CDC normalizer | `true` | `false` trong `application.yml` |
 | Full reindex enabled / execute | `false` / `false` | `false` / `false` |
 | Online evaluation enabled | `false` | `false` |
 
-`application-prod.yml` chưa bật search/indexer/embedding tường minh. Không dùng default `dev` để mô tả production. HTTP là `8084` ở dev, `8086` ở prod; gRPC là `9095`. Elasticsearch `9200`, Kafka `9092`, Kafka Connect `8083`, TEI embedding `8093`, reranker `8094` là các endpoint local.
+Cập nhật cấu hình 28/11/2026: profile group `dev` tự nạp `adaptive`, bật Python mmBERT (`8095`), tắt GTE. Mặc định gate là exact-only; entropy chỉ bật khi chỉ rõ policy đã kiểm chứng trên dữ liệu đích. Build/test không đổi mode của process Java cũ, cần restart và xem log `Matching mode=ADAPTIVE`. Tham khảo [Adaptive runbook](adaptive-matching-runbook.md) để cấu hình hoặc rollback.
+
+`application-prod.yml` chưa bật search/indexer/embedding tường minh. Không dùng default `dev` để mô tả production. HTTP là `8084` ở dev, `8086` ở prod; gRPC là `9095`. Elasticsearch `9200`, Kafka `9092`, Kafka Connect `8083`, TEI embedding `8093`, reranker `8094` và mmBERT `8095` là các endpoint local.
 
 Nguồn cấu hình: `src/main/resources/config/application*.yml`, `src/main/java/vn/softdreams/materialmatchingservice/search/MaterialSearchProperties.java`.
 
 ## Hành vi request thực tế
 
 - `LEGACY` phục vụ SQL + Exact/Jaccard/Levenshtein; `SHADOW` chạy thêm hybrid để so sánh nhưng vẫn trả legacy; `HYBRID` phục vụ hybrid nếu thành công.
+- `ADAPTIVE` dùng E5/BM25/vector retrieval, giữ exact duy nhất hợp lệ và gọi mmBERT cho phần còn lại khi đủ 5 ứng viên. Gate entropy là tùy chọn có policy; NONE/REVIEW trả UNMATCHED. Không dùng GTE trong nhánh này.
 - Khi bật A/B và request đủ điều kiện, assignment quyết định phục vụ control legacy hoặc treatment hybrid, độc lập với global mode.
 - Hybrid không dùng được hoặc ném lỗi: fallback toàn request về legacy. Hybrid thành công nhưng một mô tả không có candidate: chỉ mô tả đó fallback legacy.
 - Query embedding lỗi: thử Elasticsearch lexical-only, không tự chuyển sang ONNX. Reranker lỗi: giữ ranking trước rerank.

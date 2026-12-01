@@ -63,6 +63,7 @@ spring:
     group:
       dev:
         - dev
+        - adaptive
   jmx:
     enabled: false
   data:

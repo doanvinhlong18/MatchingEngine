@@ -1,7 +1,8 @@
 param(
     [string]$TeiUrl = 'http://localhost:8093',
     [string]$RerankerUrl = 'http://localhost:8094',
-    [int]$ExpectedDimensions = 384
+    [int]$ExpectedDimensions = 384,
+    [switch]$EmbeddingOnly
 )
 $ErrorActionPreference = 'Stop'
 Invoke-RestMethod -Method Get -Uri "$TeiUrl/health" | Out-Null
@@ -20,6 +21,7 @@ foreach ($vector in $vectors) {
     if ($norm -lt 0.99 -or $norm -gt 1.01) { throw "Expected normalized embedding, got norm $norm." }
 }
 Write-Host "TEI healthy at $TeiUrl; model=$($info.model_id); dimensions=$ExpectedDimensions"
+if ($EmbeddingOnly) { return }
 
 Invoke-RestMethod -Method Get -Uri "$RerankerUrl/health" | Out-Null
 $rerankerInfo = Invoke-RestMethod -Method Get -Uri "$RerankerUrl/info"

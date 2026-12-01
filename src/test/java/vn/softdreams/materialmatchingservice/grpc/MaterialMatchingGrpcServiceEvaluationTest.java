@@ -42,6 +42,8 @@ import vn.softdreams.materialmatchingservice.retrieval.CandidateUnionService;
 import vn.softdreams.materialmatchingservice.search.CdcSourceRegistry;
 import vn.softdreams.materialmatchingservice.search.HybridMaterialCandidate;
 import vn.softdreams.materialmatchingservice.search.HybridMaterialSearchService;
+import vn.softdreams.materialmatchingservice.search.AdaptiveMaterialSearchService;
+import vn.softdreams.materialmatchingservice.search.AdaptiveQueryResult;
 import vn.softdreams.materialmatchingservice.search.MaterialSearchDocument;
 import vn.softdreams.materialmatchingservice.search.MaterialSearchProperties;
 import vn.softdreams.materialmatchingservice.search.evaluation.OnlineEvaluationAssignment;
@@ -309,6 +311,46 @@ class MaterialMatchingGrpcServiceEvaluationTest {
         assertThat(oldFeedback.getEvaluationExposureId()).isEmpty();
         assertThat(oldFeedback.getFeedbackEventId()).isEmpty();
         assertThat(oldFeedback.getTop1Rating()).isEqualTo(Top1Rating.TOP1_RATING_UNSPECIFIED);
+    }
+
+    @Test
+    void adaptiveNoneAndReviewNeverFallBackToLegacyOrHabitMatch() {
+        properties.setMode(MaterialSearchProperties.Mode.ADAPTIVE);
+        when(evaluation.assign(anyString(), anyString(), anyString())).thenReturn(OnlineEvaluationAssignment.ineligible());
+        AdaptiveMaterialSearchService adaptive = mock(AdaptiveMaterialSearchService.class);
+        ReflectionTestUtils.setField(service, "adaptiveSearchService", adaptive);
+        when(adaptive.search(any(), anyString(), anyList())).thenReturn(List.of(
+            new AdaptiveQueryResult(AdaptiveQueryResult.Decision.MODEL_NONE, List.of(hybridCandidate()), "model_none", "test", Collections.emptyMap(), 0.9d),
+            new AdaptiveQueryResult(AdaptiveQueryResult.Decision.MODEL_REVIEW, List.of(hybridCandidate()), "low_confidence", "test", Collections.emptyMap(), 0.2d)));
+        CapturingObserver<MatchResponse> observer = new CapturingObserver<>();
+        service.match(request("", "none", "review"), observer);
+        assertThat(observer.error).isNull();
+        assertThat(observer.value.getResultsOrThrow("none").getStatus()).isEqualTo("UNMATCHED");
+        assertThat(observer.value.getResultsOrThrow("review").hasMatched()).isFalse();
+        verify(candidateRepository, never()).findCandidatePool(any());
+        verify(candidateUnion, never()).union(any(), anyList());
+        verify(hybridSearch, never()).search(any(), anyString(), anyList());
+    }
+
+    @Test
+    void adaptiveExperimentUsesItsPipelineAndKeepsAbstentionAsTreatment() {
+        properties.getOnlineEvaluation().setTreatmentMode(MaterialSearchProperties.Mode.ADAPTIVE);
+        when(evaluation.assign(anyString(), anyString(), anyString())).thenReturn(
+            new OnlineEvaluationAssignment(true, OnlineEvaluationVariant.TREATMENT, "assignment", "eb99-gr1"));
+        AdaptiveMaterialSearchService adaptive = mock(AdaptiveMaterialSearchService.class);
+        ReflectionTestUtils.setField(service, "adaptiveSearchService", adaptive);
+        AdaptiveQueryResult none = new AdaptiveQueryResult(AdaptiveQueryResult.Decision.MODEL_NONE,
+            List.of(hybridCandidate()), "model_none", "test", Collections.emptyMap(), 0.9d);
+        when(adaptive.search(any(), anyString(), anyList())).thenReturn(List.of(none));
+        when(evaluation.recordAdaptiveExposure(any(), any(), anyString(), anyString(), anyString(), anyBoolean(),
+            nullable(String.class), anyLong(), anyList(), any())).thenReturn(new OnlineEvaluationExposure("adaptive-exposure", false));
+        CapturingObserver<MatchResponse> observer = new CapturingObserver<>();
+        service.match(request("invoice-1", "none"), observer);
+        assertThat(observer.error).isNull();
+        assertThat(observer.value.getResultsOrThrow("none").hasMatched()).isFalse();
+        verify(evaluation).recordAdaptiveExposure(any(), org.mockito.ArgumentMatchers.eq(OnlineEvaluationVariant.TREATMENT),
+            anyString(), anyString(), anyString(), org.mockito.ArgumentMatchers.eq(false), org.mockito.ArgumentMatchers.isNull(),
+            anyLong(), org.mockito.ArgumentMatchers.eq(Collections.emptyList()), org.mockito.ArgumentMatchers.eq(none));
     }
 
     private MatchRequest request(String experimentKey, String... descriptions) {

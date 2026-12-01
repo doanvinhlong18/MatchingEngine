@@ -4,6 +4,11 @@
 
 The local stack serves embedding on `8093` and Phase 3 reranking on `8094`. It does not change Matching Engine HTTP `8084` or gRPC `9095`.
 
+For the ADAPTIVE pipeline, run `scripts/start.ps1 -EmbeddingOnly` and verify with
+`scripts/test-infrastructure.ps1 -EmbeddingOnly`. Python joint inference runs in the separate
+`MaterialGoodsMatchingInference` project on `8095`; GTE is only needed for HYBRID/rollback.
+See the [adaptive runbook](../../docs/adaptive-matching-runbook.md).
+
 ## Pinned runtime
 
 - TEI CPU `1.9.3`, pinned to Linux AMD64 digest `sha256:c26a226262ad4ff3330fb30b76653c1bb65da2fcf413b92284545a010e0a8a48`.

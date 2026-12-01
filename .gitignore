@@ -35,3 +35,7 @@ build/
 
 # Runtime evaluation JSONL files are collected externally and must not be committed.
 logs/
+
+# Benchmark Python caches and generated local reports.
+**/__pycache__/
+/benchmark/reports/adaptive-local/

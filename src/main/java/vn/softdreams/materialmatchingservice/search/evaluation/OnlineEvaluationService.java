@@ -2,6 +2,7 @@ package vn.softdreams.materialmatchingservice.search.evaluation;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -31,6 +32,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import vn.softdreams.grpc.materialmatching.MappingFeedbackRequest;
 import vn.softdreams.materialmatchingservice.search.MaterialSearchProperties;
+import vn.softdreams.materialmatchingservice.search.AdaptiveQueryResult;
 
 @Service
 public class OnlineEvaluationService {
@@ -78,10 +80,16 @@ public class OnlineEvaluationService {
         requireText(properties.getExperimentId(), "experiment-id");
         requireText(properties.getHashSalt(), "hash-salt");
         requireText(properties.getHashKey(), "MATERIAL_SEARCH_EVALUATION_HASH_KEY");
-        if (!searchProperties.isEnabled() || !searchProperties.getEmbedding().isEnabled() ||
-            !searchProperties.getAttributes().isEnabled() || !searchProperties.getReranker().isEnabled()) {
-            throw new IllegalStateException(
-                "Online evaluation requires search, embedding, attributes and reranker to be enabled");
+        for (MaterialSearchProperties.Mode mode : new MaterialSearchProperties.Mode[] {properties.getControlMode(), properties.getTreatmentMode()}) {
+            if (mode == null || mode == MaterialSearchProperties.Mode.SHADOW) {
+                throw new IllegalStateException("Online evaluation requires explicit serving pipelines");
+            }
+            if (mode != MaterialSearchProperties.Mode.LEGACY && (!searchProperties.isEnabled() ||
+                !searchProperties.getEmbedding().isEnabled() || !searchProperties.getAttributes().isEnabled() ||
+                (mode == MaterialSearchProperties.Mode.HYBRID && !searchProperties.getReranker().isEnabled()) ||
+                (mode == MaterialSearchProperties.Mode.ADAPTIVE && !searchProperties.getJointMatcher().isEnabled()))) {
+                throw new IllegalStateException("Online evaluation pipeline dependencies are not enabled");
+            }
         }
         if (properties.getCompanyAllowlist() == null || properties.getCompanyAllowlist().stream().noneMatch(this::hasText)) {
             throw new IllegalStateException("Online evaluation requires a non-empty company allowlist");
@@ -122,6 +130,36 @@ public class OnlineEvaluationService {
         OnlineEvaluationVariant servedVariant, String companyId, String userId, String normalizedQuery,
         String servedMode, boolean exact, String fallbackReason, long latencyMs,
         List<OnlineEvaluationCandidate> candidates) {
+        return recordExposure(assignment, servedVariant, companyId, userId, normalizedQuery, servedMode,
+            exact, fallbackReason, latencyMs, candidates, Collections.emptyMap());
+    }
+
+    public OnlineEvaluationExposure recordAdaptiveExposure(OnlineEvaluationAssignment assignment,
+        OnlineEvaluationVariant servedVariant, String companyId, String userId, String normalizedQuery,
+        boolean exact, String fallbackReason, long latencyMs, List<OnlineEvaluationCandidate> candidates,
+        AdaptiveQueryResult result) {
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("decision", result.getDecision().name()); details.put("reason", result.getReason());
+        details.put("gatePolicyVersion", result.getGatePolicyVersion());
+        details.put("features", result.getFeatures()); details.put("noneProbability", result.getNoneProbability());
+        details.put("modelId", searchProperties.getJointMatcher().getModelId());
+        details.put("checkpointSha256", searchProperties.getJointMatcher().getCheckpointSha256());
+        details.put("abstention", result.isAbstention());
+        details.put("minimumSelectProbability", searchProperties.getAdaptive().getMinimumSelectProbability());
+        details.put("minimumSelectMargin", searchProperties.getAdaptive().getMinimumSelectMargin());
+        if (result.getJointOutcome() != null) {
+            details.put("logits", result.getJointOutcome().getLogits());
+            details.put("probabilities", result.getJointOutcome().getProbabilities());
+            details.put("jointFailure", result.getJointOutcome().getFailureReason());
+        }
+        return recordExposure(assignment, servedVariant, companyId, userId, normalizedQuery, "ADAPTIVE",
+            exact, fallbackReason, latencyMs, candidates, details);
+    }
+
+    private OnlineEvaluationExposure recordExposure(OnlineEvaluationAssignment assignment,
+        OnlineEvaluationVariant servedVariant, String companyId, String userId, String normalizedQuery,
+        String servedMode, boolean exact, String fallbackReason, long latencyMs,
+        List<OnlineEvaluationCandidate> candidates, Map<String, Object> adaptive) {
         if (assignment == null || !assignment.isEligible()) { return new OnlineEvaluationExposure("", false); }
 
         Instant timestamp = clock.instant();
@@ -149,9 +187,13 @@ public class OnlineEvaluationService {
         event.put("fallbackReason", emptyToNull(fallbackReason));
         event.put("latencyMs", Math.max(0L, latencyMs));
         event.put("outcome", limited.isEmpty() ? "NO_RESULT" : "SERVED");
+        if (!adaptive.isEmpty()) {
+            event.put("adaptive", adaptive);
+            if (Boolean.TRUE.equals(adaptive.get("abstention"))) { event.put("outcome", "ABSTAINED"); }
+        }
         event.put("indexGeneration", searchProperties.getPhysicalIndex());
         event.put("embeddingModelRevision", searchProperties.getEmbedding().getModelId());
-        event.put("rerankerModelRevision", searchProperties.getReranker().getModelId());
+        event.put("rerankerModelRevision", "HYBRID".equals(servedMode) ? searchProperties.getReranker().getModelId() : null);
         event.put("attributeRuleVersion", properties.getAttributeRuleVersion());
         event.put("candidates", candidateEvents(limited));
         if (!emit(event)) { return new OnlineEvaluationExposure("", false); }
@@ -257,7 +299,7 @@ public class OnlineEvaluationService {
 
     private boolean emit(Map<String, Object> event) {
         try {
-            eventSink.accept(objectMapper.writeValueAsString(event));
+            eventSink.accept(objectMapper.writer().without(SerializationFeature.INDENT_OUTPUT).writeValueAsString(event));
             return true;
         } catch (JsonProcessingException error) {
             log.error("Cannot serialize online evaluation event", error);

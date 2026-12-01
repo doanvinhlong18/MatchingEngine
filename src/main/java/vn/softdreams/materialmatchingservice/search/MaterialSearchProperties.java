@@ -7,7 +7,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "material-matching.search")
 public class MaterialSearchProperties {
-    public enum Mode { LEGACY, SHADOW, HYBRID }
+    public enum Mode { LEGACY, SHADOW, HYBRID, ADAPTIVE }
 
     private boolean enabled;
     private Mode mode = Mode.LEGACY;
@@ -35,6 +35,41 @@ public class MaterialSearchProperties {
     private final Indexer indexer = new Indexer();
     private final Reindex reindex = new Reindex();
     private final OnlineEvaluation onlineEvaluation = new OnlineEvaluation();
+    private final Adaptive adaptive = new Adaptive();
+    private final JointMatcher jointMatcher = new JointMatcher();
+
+    public Adaptive getAdaptive() { return adaptive; }
+    public JointMatcher getJointMatcher() { return jointMatcher; }
+
+    public static class Adaptive {
+        private String gatePolicyFile;
+        private double minimumSelectProbability;
+        private double minimumSelectMargin;
+        public String getGatePolicyFile() { return gatePolicyFile; }
+        public void setGatePolicyFile(String value) { gatePolicyFile = value; }
+        public double getMinimumSelectProbability() { return minimumSelectProbability; }
+        public void setMinimumSelectProbability(double value) { minimumSelectProbability = value; }
+        public double getMinimumSelectMargin() { return minimumSelectMargin; }
+        public void setMinimumSelectMargin(double value) { minimumSelectMargin = value; }
+    }
+
+    public static class JointMatcher extends Reranker {
+        private int batchSize = 4;
+        private Duration queueTimeout = Duration.ofMillis(100);
+        private String checkpointSha256 = "666a27b3d48bffd3d9fc762b61579c76f818aafa5a13e043025d2790f708978c";
+        public JointMatcher() {
+            setEndpoint("http://localhost:8095");
+            setModelId("mmbert-joint-full-epoch3");
+            setConcurrency(1);
+            setRequestTimeout(Duration.ofSeconds(10));
+        }
+        public int getBatchSize() { return batchSize; }
+        public void setBatchSize(int value) { batchSize = value; }
+        public Duration getQueueTimeout() { return queueTimeout; }
+        public void setQueueTimeout(Duration value) { queueTimeout = value; }
+        public String getCheckpointSha256() { return checkpointSha256; }
+        public void setCheckpointSha256(String value) { checkpointSha256 = value; }
+    }
 
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
@@ -76,6 +111,12 @@ public class MaterialSearchProperties {
     public OnlineEvaluation getOnlineEvaluation() { return onlineEvaluation; }
 
     public static class OnlineEvaluation {
+        private Mode controlMode = Mode.LEGACY;
+        private Mode treatmentMode = Mode.HYBRID;
+        public Mode getControlMode() { return controlMode; }
+        public void setControlMode(Mode value) { controlMode = value; }
+        public Mode getTreatmentMode() { return treatmentMode; }
+        public void setTreatmentMode(Mode value) { treatmentMode = value; }
         private boolean enabled;
         private boolean killSwitch;
         private String experimentId = "semantic-online-v1";

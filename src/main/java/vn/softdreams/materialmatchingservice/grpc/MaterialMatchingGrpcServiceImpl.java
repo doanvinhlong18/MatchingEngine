@@ -39,6 +39,8 @@ import vn.softdreams.materialmatchingservice.retrieval.CandidateUnionService;
 import vn.softdreams.materialmatchingservice.config.multirouting.MaterialMatchingDataSourceContextHolder;
 import vn.softdreams.materialmatchingservice.search.HybridMaterialCandidate;
 import vn.softdreams.materialmatchingservice.search.HybridMaterialSearchService;
+import vn.softdreams.materialmatchingservice.search.AdaptiveMaterialSearchService;
+import vn.softdreams.materialmatchingservice.search.AdaptiveQueryResult;
 import vn.softdreams.materialmatchingservice.search.CdcSourceRegistry;
 import vn.softdreams.materialmatchingservice.search.MaterialSearchDocument;
 import vn.softdreams.materialmatchingservice.search.MaterialSearchProperties;
@@ -83,6 +85,9 @@ public class MaterialMatchingGrpcServiceImpl extends MaterialMatchingServiceGrpc
     @Autowired(required = false)
     private HybridMaterialSearchService hybridSearchService;
 
+    @Autowired(required = false)
+    private AdaptiveMaterialSearchService adaptiveSearchService;
+
     @Autowired
     private CdcSourceRegistry sourceRegistry;
 
@@ -123,17 +128,22 @@ public class MaterialMatchingGrpcServiceImpl extends MaterialMatchingServiceGrpc
                 features.add(description == null || description.isEmpty() ? null : queryProcessor.process(description, companyId));
             }
             preprocessMs = elapsedMs(started);
-            boolean globalHybridAttempt = !assignment.isEligible() && searchProperties.getMode() != MaterialSearchProperties.Mode.LEGACY;
+            MaterialSearchProperties.Mode selectedMode = assignment.isEligible()
+                ? (assignment.isTreatment() ? searchProperties.getOnlineEvaluation().getTreatmentMode()
+                    : searchProperties.getOnlineEvaluation().getControlMode()) : searchProperties.getMode();
             long hybridStarted = System.nanoTime();
-            HybridAttempt hybridAttempt = tryHybrid(companyId, features, assignment.isTreatment() || globalHybridAttempt);
+            HybridAttempt hybridAttempt = selectedMode == MaterialSearchProperties.Mode.ADAPTIVE
+                ? tryAdaptive(companyId, features)
+                : tryHybrid(companyId, features, selectedMode != MaterialSearchProperties.Mode.LEGACY);
             hybridMs = elapsedMs(hybridStarted);
             hybridFallback = hybridAttempt.failureReason == null ? "none" : hybridAttempt.failureReason;
-            boolean serveHybridWhenAvailable = hybridAttempt.candidates != null && (assignment.isTreatment() ||
-                (!assignment.isEligible() && searchProperties.getMode() == MaterialSearchProperties.Mode.HYBRID));
+            boolean serveHybridWhenAvailable = hybridAttempt.candidates != null &&
+                selectedMode != MaterialSearchProperties.Mode.LEGACY && selectedMode != MaterialSearchProperties.Mode.SHADOW;
             long emptyHybridQueries = 0L;
             if (serveHybridWhenAvailable) {
                 for (int i = 0; i < features.size(); i++) {
-                    if (features.get(i) != null && hybridAttempt.candidates.get(i).isEmpty()) {
+                    if (features.get(i) != null && (hybridAttempt.adaptive != null
+                        ? hybridAttempt.adaptive.get(i).needsLegacyFallback() : hybridAttempt.candidates.get(i).isEmpty())) {
                         emptyHybridQueries++;
                     }
                 }
@@ -143,7 +153,7 @@ public class MaterialMatchingGrpcServiceImpl extends MaterialMatchingServiceGrpc
                     emptyHybridQueries);
             }
             boolean needsLegacyPool = !serveHybridWhenAvailable || emptyHybridQueries > 0L;
-            mode = serveHybridWhenAvailable ? (needsLegacyPool ? "HYBRID_WITH_FALLBACK" : "HYBRID") : "LEGACY";
+            mode = serveHybridWhenAvailable ? selectedMode.name() + (needsLegacyPool ? "_WITH_FALLBACK" : "") : "LEGACY";
             long poolStarted = System.nanoTime();
             List<MaterialGoodsCandidateRow> pool = !needsLegacyPool ? Collections.emptyList() :
                 (companyId != null ? materialGoodsCandidateRepository.findCandidatePool(companyId) : Collections.emptyList());
@@ -155,20 +165,29 @@ public class MaterialMatchingGrpcServiceImpl extends MaterialMatchingServiceGrpc
             java.util.Set<String> exactTop1 = new java.util.HashSet<>();
             for (int i = 0; i < descriptions.size(); i++) {
                 String description = descriptions.get(i);
-                boolean rowUsesHybrid = serveHybridWhenAvailable && !hybridAttempt.candidates.get(i).isEmpty();
+                AdaptiveQueryResult adaptive = hybridAttempt.adaptive == null ? null : hybridAttempt.adaptive.get(i);
+                boolean rowUsesHybrid = serveHybridWhenAvailable && (adaptive != null
+                    ? !adaptive.needsLegacyFallback() : !hybridAttempt.candidates.get(i).isEmpty());
                 SearchResult searchResult = rowUsesHybrid
-                    ? matchHybrid(hybridAttempt.candidates.get(i))
+                    ? (adaptive == null ? matchHybrid(hybridAttempt.candidates.get(i)) : matchAdaptive(adaptive))
                     : matchLegacy(features.get(i), pool);
                 featureMap.put(description, features.get(i));
                 if (searchResult.exactTop1) { exactTop1.add(description); }
+                if (rowUsesHybrid && adaptive != null && adaptive.protectsFromHabit()) { exactTop1.add(description); }
                 if (assignment.isEligible()) {
+                    String fallbackReason = selectedMode == MaterialSearchProperties.Mode.LEGACY ? null : !rowUsesHybrid
+                        ? (hybridAttempt.failureReason == null ? "no_candidates" : hybridAttempt.failureReason)
+                        : adaptive != null && adaptive.isFallback() ? adaptive.getReason() : null;
                     OnlineEvaluationVariant servedVariant = assignment.isTreatment()
-                        ? (rowUsesHybrid ? OnlineEvaluationVariant.TREATMENT : OnlineEvaluationVariant.TREATMENT_FALLBACK)
+                        ? (fallbackReason == null ? OnlineEvaluationVariant.TREATMENT : OnlineEvaluationVariant.TREATMENT_FALLBACK)
                         : OnlineEvaluationVariant.CONTROL;
-                    String fallbackReason = servedVariant == OnlineEvaluationVariant.TREATMENT_FALLBACK
-                        ? (hybridAttempt.failureReason == null ? "no_candidates" : hybridAttempt.failureReason) : null;
                     QueryFeatures feature = features.get(i);
-                    OnlineEvaluationExposure exposure = onlineEvaluationService.recordExposure(assignment, servedVariant,
+                    OnlineEvaluationExposure exposure = adaptive != null && rowUsesHybrid
+                        ? onlineEvaluationService.recordAdaptiveExposure(assignment, servedVariant,
+                            request.getCompanyId(), request.getUserId(), feature == null ? null : feature.getLexicalKey(),
+                            searchResult.exactTop1, fallbackReason, Duration.between(start, Instant.now()).toMillis(),
+                            searchResult.candidates, adaptive)
+                        : onlineEvaluationService.recordExposure(assignment, servedVariant,
                         request.getCompanyId(), request.getUserId(), feature == null ? null : feature.getLexicalKey(),
                         rowUsesHybrid ? "HYBRID" : "LEGACY", searchResult.exactTop1, fallbackReason,
                         Duration.between(start, Instant.now()).toMillis(), searchResult.candidates);
@@ -238,6 +257,25 @@ public class MaterialMatchingGrpcServiceImpl extends MaterialMatchingServiceGrpc
             log.warn("Cannot check hybrid readiness for online evaluation: {}", error.getMessage());
             return false;
         }
+    }
+
+    private HybridAttempt tryAdaptive(UUID companyId, List<QueryFeatures> features) {
+        if (adaptiveSearchService == null) { return HybridAttempt.failure("adaptive_unavailable"); }
+        if (companyId == null || features.isEmpty()) { return HybridAttempt.failure("empty_request"); }
+        try {
+            return HybridAttempt.adaptiveSuccess(adaptiveSearchService.search(companyId,
+                MaterialMatchingDataSourceContextHolder.get(), features));
+        } catch (RuntimeException error) {
+            log.warn("Adaptive retrieval unavailable; falling back to legacy");
+            return HybridAttempt.failure("adaptive_search_error");
+        }
+    }
+
+    private SearchResult matchAdaptive(AdaptiveQueryResult adaptive) {
+        if (adaptive.isAbstention() || adaptive.getCandidates().isEmpty()) { return SearchResult.unmatched(); }
+        SearchResult result = matchHybrid(adaptive.getCandidates());
+        return new SearchResult(result.result,
+            adaptive.getDecision() == AdaptiveQueryResult.Decision.BASELINE_SELECTED && result.exactTop1, result.candidates);
     }
 
     private SearchResult matchLegacy(QueryFeatures features, List<MaterialGoodsCandidateRow> pool) {
@@ -417,6 +455,7 @@ public class MaterialMatchingGrpcServiceImpl extends MaterialMatchingServiceGrpc
     private static class HybridAttempt {
         private final List<List<HybridMaterialCandidate>> candidates;
         private final String failureReason;
+        private List<AdaptiveQueryResult> adaptive;
 
         private HybridAttempt(List<List<HybridMaterialCandidate>> candidates, String failureReason) {
             this.candidates = candidates;
@@ -425,6 +464,14 @@ public class MaterialMatchingGrpcServiceImpl extends MaterialMatchingServiceGrpc
 
         private static HybridAttempt success(List<List<HybridMaterialCandidate>> candidates) {
             return new HybridAttempt(candidates, null);
+        }
+
+        private static HybridAttempt adaptiveSuccess(List<AdaptiveQueryResult> results) {
+            List<List<HybridMaterialCandidate>> candidates = new ArrayList<>();
+            for (AdaptiveQueryResult result : results) { candidates.add(result.getCandidates()); }
+            HybridAttempt attempt = success(candidates);
+            attempt.adaptive = results;
+            return attempt;
         }
 
         private static HybridAttempt failure(String reason) { return new HybridAttempt(null, reason); }

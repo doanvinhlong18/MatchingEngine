@@ -104,6 +104,33 @@ public class HybridMaterialSearchService {
         return store.isReadAliasReady();
     }
 
+    /** ADAPTIVE uses the same E5/BM25/kNN/RRF baseline, without invoking the GTE client. */
+    public List<HybridBaselineResult> searchBaseline(UUID companyId, String routingKey, List<QueryFeatures> features) {
+        if (companyId == null || features.isEmpty() || !store.isReadAliasReady()) {
+            throw new SearchUnavailableException("Hybrid index is not READY");
+        }
+        CdcSourceRegistry.Source source = sourceRegistry.findByRoutingKey(routingKey)
+            .orElseThrow(() -> new SearchUnavailableException("No CDC source for routing key"));
+        long started = System.nanoTime();
+        List<float[]> vectors = queryVectors(features);
+        long embedded = System.nanoTime();
+        List<MaterialSearchQuery> queries = new ArrayList<>();
+        for (int i = 0; i < features.size(); i++) {
+            queries.add(toSearchQuery(features.get(i), vectors == null ? null : vectors.get(i)));
+        }
+        List<HybridSearchBranches> branches = store.search(source.getSourceId(), companyId.toString(), queries);
+        long retrieved = System.nanoTime();
+        if (branches.size() != features.size()) { throw new SearchUnavailableException("Invalid retrieval batch size"); }
+        List<HybridBaselineResult> results = new ArrayList<>();
+        for (int i = 0; i < features.size(); i++) {
+            results.add(new HybridBaselineResult(source.getSourceId(), rank(features.get(i), branches.get(i)), branches.get(i)));
+        }
+        latencyLog.info("stage=adaptive_baseline count={} embeddingMs={} elasticsearchMs={} totalMs={}",
+            features.size(), java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(embedded - started),
+            java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(retrieved - embedded), elapsedMs(started));
+        return results;
+    }
+
     /** Dung chung cho runtime va harness benchmark/trace de truy van ES giong het nhau. */
     public static MaterialSearchQuery toSearchQuery(QueryFeatures query, float[] vector) {
         String accented = query.getSemanticText();

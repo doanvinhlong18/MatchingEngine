@@ -9,11 +9,14 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import org.apache.http.HttpEntity;
 import org.apache.http.entity.ContentType;
@@ -26,6 +29,7 @@ import org.elasticsearch.client.RestClient;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
+import vn.softdreams.materialmatchingservice.query.QueryNormalizer;
 
 @Component
 @ConditionalOnProperty(prefix = "material-matching.search", name = "enabled", havingValue = "true")
@@ -158,15 +162,18 @@ public class ElasticsearchMaterialStore {
             }
             List<MaterialSearchHit> lexical = hits(lexicalResponse);
             List<MaterialSearchHit> semantic = Collections.emptyList();
+            boolean semanticAvailable = false;
             if (vector) {
                 JsonNode vectorResponse = responses.path(cursor++);
                 if (!vectorResponse.has("error")) {
                     semantic = hits(vectorResponse);
+                    semanticAvailable = vectorResponse.path("hits").path("hits").isArray() &&
+                        !vectorResponse.path("timed_out").asBoolean() && vectorResponse.path("_shards").path("failed").asInt() == 0;
                 } else {
                     meterRegistry.counter("material_matching.search.fallback", "reason", "vector_response_error").increment();
                 }
             }
-            result.add(new HybridSearchBranches(lexical, semantic));
+            result.add(new HybridSearchBranches(lexical, semantic, semanticAvailable));
         }
         return result;
     }
@@ -195,6 +202,56 @@ public class ElasticsearchMaterialStore {
         header.put("index", properties.getReadAlias());
         header.put("routing", routing);
         return header.toString();
+    }
+
+    /** Count full literal code/name collisions across the tenant, not just the retrieved top-K. */
+    public List<String> uniqueExactCandidates(String sourceId, String companyId, List<MaterialSearchDocument> candidates) {
+        if (candidates.isEmpty()) { return Collections.emptyList(); }
+        StringBuilder payload = new StringBuilder();
+        for (MaterialSearchDocument candidate : candidates) {
+            ObjectNode body = commonSearchBody(2);
+            body.put("track_total_hits", true);
+            body.putArray("_source").add("materialGoodsId");
+            ObjectNode bool = body.putObject("query").putObject("bool");
+            addTenantFilter(bool.putArray("filter"), sourceId, companyId);
+            ArrayNode should = bool.putArray("should");
+            for (String literal : new String[] {candidate.getMaterialGoodsCode(), candidate.getMaterialGoodsName()}) {
+                if (literal == null || literal.isEmpty()) { continue; }
+                // Include cross-field collisions (a name can also be another material's code),
+                // and normalized equivalents so NFC/spacing/known old "đ" keys cannot hide a duplicate.
+                for (String field : new String[] {"materialGoodsCode", "materialGoodsName.raw"}) {
+                    should.addObject().putObject("term").put(field, literal);
+                }
+                QueryNormalizer normalizer = new QueryNormalizer();
+                Set<String> keys = new LinkedHashSet<>();
+                keys.add(normalizer.toLexicalKey(literal));
+                keys.add(normalizer.toLexicalKey(Normalizer.normalize(literal, Normalizer.Form.NFC)
+                    .replace("đ", "").replace("Đ", "")));
+                for (String key : keys) {
+                    if (key.isEmpty()) { continue; }
+                    for (String field : new String[] {"normalizedCode", "normalizedName"}) {
+                        should.addObject().putObject("term").put(field, key);
+                    }
+                }
+            }
+            bool.put("minimum_should_match", 1);
+            payload.append(searchHeader(sourceId + "|" + companyId)).append('\n').append(body).append('\n');
+        }
+        Request request = new Request("POST", "/_msearch");
+        request.setEntity(new NStringEntity(payload.toString(), ContentType.create("application/x-ndjson", StandardCharsets.UTF_8)));
+        JsonNode responses = parse(perform(request, "exact_uniqueness")).path("responses");
+        List<String> unique = new ArrayList<>();
+        for (int i = 0; i < candidates.size(); i++) {
+            JsonNode row = responses.path(i);
+            JsonNode total = row.path("hits").path("total");
+            JsonNode hits = row.path("hits").path("hits");
+            boolean verified = !row.has("error") && !row.path("timed_out").asBoolean() &&
+                row.path("_shards").path("failed").asInt() == 0 && "eq".equals(total.path("relation").asText()) &&
+                total.path("value").asLong(-1) == 1 && hits.size() == 1;
+            String id = verified ? hits.path(0).path("_source").path("materialGoodsId").asText() : null;
+            unique.add(candidates.get(i).getMaterialGoodsId().equals(id) ? id : null);
+        }
+        return unique;
     }
 
     private String lexicalBody(String sourceId, String companyId, MaterialSearchQuery query) {
