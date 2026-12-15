@@ -1,0 +1,30 @@
+# Thesis-only overlay. Activate after the infrastructure profile, e.g. dev,do-an.
+# The business profiles and their exact-only defaults are unchanged.
+material-matching:
+  search:
+    enabled: true
+    mode: ADAPTIVE
+    embedding:
+      enabled: true
+      provider: local-onnx
+    attributes:
+      enabled: true
+    reranker:
+      enabled: false
+    adaptive:
+      # Frozen synthetic-dev calibration: T=0.05, normalized H <= 0.74.
+      gate-policy-file: ${MATERIAL_DO_AN_GATE_POLICY_FILE:classpath:config/adaptive/gate-entropy-synthetic-dev.v2.json}
+      minimum-select-probability: 0
+      minimum-select-margin: 0
+    joint-matcher:
+      enabled: true
+      endpoint: ${MATERIAL_JOINT_ENDPOINT:http://127.0.0.1:8095}
+      model-id: mmbert-joint-full-epoch3
+      checkpoint-sha256: 666a27b3d48bffd3d9fc762b61579c76f818aafa5a13e043025d2790f708978c
+      connect-timeout: 2s
+      request-timeout: 10s
+      queue-timeout: 100ms
+      concurrency: 4
+      batch-size: 5
+    online-evaluation:
+      enabled: false

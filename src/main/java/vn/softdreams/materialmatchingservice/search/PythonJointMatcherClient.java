@@ -61,6 +61,7 @@ public class PythonJointMatcherClient implements JointMatcherClient {
         List<JointMatchOutcome> output = new ArrayList<>();
         try {
             acquired = budget > 0 && permits.tryAcquire(Math.min(budget, properties.getQueueTimeout().toNanos()), TimeUnit.NANOSECONDS);
+            MatchingTrace.event("java_wait", Map.of("ms", (System.nanoTime() - started) / 1e6, "acquired", acquired));
             if (!acquired) { return failures(requests.size(), budget <= 0 ? "deadline_exceeded" : "client_overloaded"); }
             for (int offset = 0; offset < requests.size(); offset += properties.getBatchSize()) {
                 List<JointMatchRequest> chunk = requests.subList(offset, Math.min(requests.size(), offset + properties.getBatchSize()));
@@ -69,6 +70,7 @@ public class PythonJointMatcherClient implements JointMatcherClient {
                 if (!circuit.tryAcquire()) { output.addAll(failures(chunk.size(), "circuit_open")); continue; }
                 try {
                     long httpStarted = System.nanoTime();
+                    MatchingTrace.event("joint_http_attempt", Map.of("groups", chunk.size()));
                     HttpRequest.Builder builder = HttpRequest.newBuilder(endpoint).timeout(Duration.ofNanos(remaining))
                         .header("Content-Type", "application/json")
                         .header("X-Request-Timeout-Ms", Long.toString(Math.max(1, TimeUnit.NANOSECONDS.toMillis(remaining))))
@@ -76,6 +78,8 @@ public class PythonJointMatcherClient implements JointMatcherClient {
                     String token = properties.getAuthorizationToken();
                     if (token != null && !token.isEmpty()) { builder.header("Authorization", token.startsWith("Bearer ") ? token : "Bearer " + token); }
                     HttpResponse<String> response = http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+                    MatchingTrace.event("joint_http", Map.of("ms", (System.nanoTime() - httpStarted) / 1e6,
+                        "groups", chunk.size(), "status", response.statusCode()));
                     latencyLog.info("stage=joint_http groups={} status={} httpMs={}", chunk.size(), response.statusCode(),
                         TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - httpStarted));
                     if (response.statusCode() != 200) {
@@ -140,6 +144,7 @@ public class PythonJointMatcherClient implements JointMatcherClient {
         for (String kind : List.of("queue_ms", "inference_ms")) {
             double elapsed = root.path("timings").path(kind).asDouble();
             if (Double.isFinite(elapsed) && elapsed >= 0) {
+                MatchingTrace.event("python_" + kind, Map.of("ms", elapsed, "groups", requests.size()));
                 meters.timer("material_matching.joint.service", "stage", kind)
                     .record((long) (elapsed * 1_000_000), TimeUnit.NANOSECONDS);
             }

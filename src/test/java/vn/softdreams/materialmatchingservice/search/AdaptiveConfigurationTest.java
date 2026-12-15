@@ -51,6 +51,26 @@ class AdaptiveConfigurationTest {
     @Test void missingAdaptiveDependencyFailsAtStartup() {
         runner.withPropertyValues("material-matching.search.embedding.enabled=false").run(context -> assertThat(context).hasFailed());
     }
+    @Test void thesisProfileLoadsPackagedEntropyPolicyAndCpuSettings() {
+        new ApplicationContextRunner()
+            .withInitializer(new ConfigDataApplicationContextInitializer())
+            .withUserConfiguration(Config.class, ConfidenceGate.class)
+            .withBean(ObjectMapper.class, ObjectMapper::new)
+            .withPropertyValues("spring.profiles.active=dev,do-an")
+            .run(context -> {
+                assertThat(context).hasNotFailed();
+                MaterialSearchProperties bound = context.getBean(MaterialSearchProperties.class);
+                assertThat(bound.getMode()).isEqualTo(MaterialSearchProperties.Mode.ADAPTIVE);
+                assertThat(bound.getEmbedding().getProvider()).isEqualTo("local-onnx");
+                assertThat(bound.getAdaptive().getGatePolicyFile())
+                    .isEqualTo("classpath:config/adaptive/gate-entropy-synthetic-dev.v2.json");
+                assertThat(bound.getJointMatcher().getConcurrency()).isEqualTo(4);
+                assertThat(bound.getJointMatcher().getBatchSize()).isEqualTo(5);
+                assertThat(bound.getReranker().isEnabled()).isFalse();
+                assertThat(context.getBean(ConfidenceGate.class).getPolicyVersion())
+                    .isEqualTo("dev-entropy-a001cd310d4f.v2");
+            });
+    }
     @Test void frozenEntropyPolicyLoadsInAdaptiveConfiguration() {
         runner.withPropertyValues("material-matching.search.adaptive.gate-policy-file=config/adaptive/gate-entropy-synthetic-dev.v2.json")
             .run(context -> {

@@ -16,6 +16,27 @@ class ConfidenceGateTest {
     private final ObjectMapper mapper = new ObjectMapper();
 
     @Test
+    void bundledThesisPolicyKeepsConcentratedScoresAndDelegatesCloseScores() throws Exception {
+        properties.getAdaptive().setGatePolicyFile("classpath:config/adaptive/gate-entropy-synthetic-dev.v2.json");
+        ConfidenceGate gate = new ConfidenceGate(properties, mapper);
+        ConfidenceGate.GateDecision concentrated = gate.evaluate(query(), ranked(), branches(true), false, new AttributeValidationResult());
+        assertThat(concentrated.isEasy()).isTrue();
+        assertThat(concentrated.getReason()).isEqualTo("concentrated_distribution");
+        ConfidenceGate.GateDecision close = gate.evaluate(query(), ranked(0.99, 0.98, 0.97, 0.96, 0.95),
+            branches(true), false, new AttributeValidationResult());
+        assertThat(close.isEasy()).isFalse();
+        assertThat(close.getFeatures().get("temperature")).isEqualTo(0.05d);
+        assertThat(close.getFeatures().get("maxNormalizedEntropy")).isEqualTo(0.74d);
+        assertThat((double) close.getFeatures().get("normalizedEntropy")).isGreaterThan(0.74d);
+    }
+
+    @Test
+    void missingBundledPolicyFailsInsteadOfSilentlyDisablingGate() {
+        properties.getAdaptive().setGatePolicyFile("classpath:config/adaptive/missing-policy.json");
+        assertThatThrownBy(() -> new ConfidenceGate(properties, mapper)).isInstanceOf(java.io.IOException.class);
+    }
+
+    @Test
     void missingCalibrationKeepsExactOnlyAndRecordsScores() throws Exception {
         ConfidenceGate gate = new ConfidenceGate(properties, mapper);
         ConfidenceGate.GateDecision result = gate.evaluate(query(), ranked(), branches(true), false, new AttributeValidationResult());

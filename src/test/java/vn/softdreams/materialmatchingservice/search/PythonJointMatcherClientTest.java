@@ -23,8 +23,58 @@ class PythonJointMatcherClientTest {
     private final ObjectMapper mapper = new ObjectMapper();
     private final MaterialSearchProperties properties = new MaterialSearchProperties();
     private HttpServer server;
+    private java.util.concurrent.ExecutorService httpWorkers;
 
-    @AfterEach void close() { if (server != null) { server.stop(0); } }
+    @AfterEach void close() { if (server != null) { server.stop(0); } if(httpWorkers!=null) { httpWorkers.shutdownNow(); } }
+
+    @Test
+    void fourConcurrentRequestsAreAdmittedAndChunkFivePreservesMapping() throws Exception {
+        java.util.concurrent.CountDownLatch entered=new java.util.concurrent.CountDownLatch(4);
+        java.util.concurrent.CountDownLatch release=new java.util.concurrent.CountDownLatch(1);
+        AtomicInteger calls=new AtomicInteger();
+        start(exchange->{
+            JsonNode groups=mapper.readTree(exchange.getRequestBody()).path("groups");
+            assertThat(groups.size()).isEqualTo(5);calls.incrementAndGet();entered.countDown();
+            try { release.await(5,java.util.concurrent.TimeUnit.SECONDS); }
+            catch(InterruptedException e) { Thread.currentThread().interrupt(); }
+            List<Map<String,Object>> rows=new ArrayList<>();
+            for(int i=4;i>=0;i--) { rows.add(row(groups.get(i),i)); }
+            respond(exchange,Map.of("schema_version","joint-match.v1","results",rows));
+        });
+        properties.getJointMatcher().setConcurrency(4);properties.getJointMatcher().setBatchSize(5);
+        PythonJointMatcherClient shared=client();
+        java.util.concurrent.ExecutorService workers=java.util.concurrent.Executors.newFixedThreadPool(4);
+        List<java.util.concurrent.Future<List<JointMatchOutcome>>> results=new ArrayList<>();
+        try {
+            for(int n=0;n<4;n++) { final int request=n;results.add(workers.submit(()->{
+                List<JointMatchRequest> groups=new ArrayList<>();
+                for(int i=0;i<5;i++) { groups.add(request("r"+request+"q"+i)); }
+                return shared.match(groups);
+            })); }
+            assertThat(entered.await(3,java.util.concurrent.TimeUnit.SECONDS)).isTrue();release.countDown();
+            for(java.util.concurrent.Future<List<JointMatchOutcome>> f:results) {
+                assertThat(f.get(3,java.util.concurrent.TimeUnit.SECONDS)).extracting(JointMatchOutcome::getSelectedIndex)
+                    .containsExactly(0,1,2,3,4);
+            }
+            assertThat(calls.get()).isEqualTo(4);
+        } finally { release.countDown();workers.shutdownNow(); }
+    }
+
+    @Test
+    void chunkFiveSplitsTwentyQueriesWithoutLoss() throws Exception {
+        AtomicInteger calls=new AtomicInteger();
+        start(exchange->{
+            JsonNode groups=mapper.readTree(exchange.getRequestBody()).path("groups");
+            assertThat(groups.size()).isEqualTo(5);calls.incrementAndGet();
+            List<Map<String,Object>> rows=new ArrayList<>();
+            for(JsonNode group:groups) { rows.add(row(group,5)); }
+            respond(exchange,Map.of("schema_version","joint-match.v1","results",rows));
+        });
+        properties.getJointMatcher().setBatchSize(5);
+        List<JointMatchRequest> groups=new ArrayList<>();for(int i=0;i<20;i++) { groups.add(request("q"+i)); }
+        assertThat(client().match(groups)).hasSize(20).allMatch(JointMatchOutcome::isNone);
+        assertThat(calls.get()).isEqualTo(4);
+    }
 
     @Test
     void sendsFiveProductsAndPreservesSixWayNone() throws Exception {
@@ -103,6 +153,30 @@ class PythonJointMatcherClientTest {
     }
 
     @Test
+    void clientAdmissionQueueIsBoundedAndDoesNotSendRejectedGroups() throws Exception {
+        java.util.concurrent.CountDownLatch entered = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        AtomicInteger calls = new AtomicInteger();
+        start(exchange -> {
+            calls.incrementAndGet(); JsonNode group = mapper.readTree(exchange.getRequestBody()).path("groups").get(0);
+            entered.countDown();
+            try { release.await(3, java.util.concurrent.TimeUnit.SECONDS); }
+            catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            respond(exchange, Map.of("schema_version", "joint-match.v1", "results", List.of(row(group, 5))));
+        });
+        properties.getJointMatcher().setQueueTimeout(Duration.ofMillis(20));
+        PythonJointMatcherClient shared = client();
+        java.util.concurrent.ExecutorService workers = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            java.util.concurrent.Future<List<JointMatchOutcome>> first = workers.submit(() -> shared.match(List.of(request("q1"))));
+            assertThat(entered.await(2, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            assertThat(shared.match(List.of(request("q2"))).get(0).getFailureReason()).isEqualTo("client_overloaded");
+            assertThat(calls.get()).isEqualTo(1);
+            release.countDown();assertThat(first.get(2, java.util.concurrent.TimeUnit.SECONDS).get(0).isNone()).isTrue();
+        } finally { release.countDown();workers.shutdownNow(); }
+    }
+
+    @Test
     void interruptingALaterChunkPreservesAnEarlierNoneDecision() throws Exception {
         java.util.concurrent.CountDownLatch entered = new java.util.concurrent.CountDownLatch(1);
         java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
@@ -164,6 +238,7 @@ class PythonJointMatcherClientTest {
 
     private void start(com.sun.net.httpserver.HttpHandler handler) throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        httpWorkers=java.util.concurrent.Executors.newCachedThreadPool();server.setExecutor(httpWorkers);
         server.createContext("/v1/joint-match", handler); server.start();
     }
 

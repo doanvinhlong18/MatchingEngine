@@ -3,6 +3,7 @@ package vn.softdreams.materialmatchingservice.search;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Paths;
 import java.text.Normalizer;
 import java.util.ArrayList;
@@ -13,6 +14,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Component;
+import org.springframework.core.io.ClassPathResource;
 import vn.softdreams.materialmatchingservice.query.QueryFeatures;
 import vn.softdreams.materialmatchingservice.query.QueryNormalizer;
 
@@ -32,7 +34,15 @@ public class ConfidenceGate {
             temperature = 1d; // Diagnostic distribution only; never enables the fast path.
             maximumEntropy = 0d;
         } else {
-            policy = mapper.readTree(Paths.get(file).toFile());
+            // The thesis policy ships with the application, including packaged WARs.
+            // Explicit filesystem paths remain supported for separately calibrated policies.
+            if (file.startsWith("classpath:")) {
+                try (InputStream input = new ClassPathResource(file.substring("classpath:".length())).getInputStream()) {
+                    policy = mapper.readTree(input);
+                }
+            } else {
+                policy = mapper.readTree(Paths.get(file).toFile());
+            }
             if (policy.path("schema_version").asInt() != 2 || !policy.path("calibrated").asBoolean() ||
                 !"top5-score-entropy.v1".equals(policy.path("method").asText()) ||
                 !SCORE_SOURCE.equals(policy.path("score_source").asText()) ||

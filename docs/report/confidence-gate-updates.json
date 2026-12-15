@@ -1,0 +1,12 @@
+[
+  {
+    "section": "5.3.3",
+    "before": "Phương án ADAPTIVE đưa mmBERT vào sau truy hồi và kiểm tra thuộc tính. Theo chính sách exact-only, có thể giữ kết quả baseline nếu có duy nhất một exact nguyên văn, đúng phạm vi và không có xung đột cứng; các trường hợp khác được gửi sang mô hình khi đủ năm mã hợp lệ. Định tuyến theo entropy là tùy chọn cần hiệu chỉnh trên dữ liệu đích, không phải bằng chứng shortlist có đáp án đúng.",
+    "after": "Phương án ADAPTIVE sử dụng ConfidenceGate sau truy hồi và kiểm tra thuộc tính để định tuyến giữa baseline và mmBERT. Gate giữ baseline khi có exact nguyên văn duy nhất, đúng phạm vi và không xung đột cứng. Với trường hợp không có exact, gate xét entropy chuẩn hóa H của phân bố softmax trên năm điểm RRF đã điều chỉnh thuộc tính. Cấu hình đồ án dùng nhiệt độ T = 0,05 và ngưỡng H = 0,74 từ policy hiệu chỉnh trên dev synthetic. Khi H ≤ 0,74 và các điều kiện kiểm tra hợp lệ, hệ thống giữ baseline; các trường hợp còn lại được chuyển sang mmBERT nếu đủ năm ứng viên. Entropy biểu thị độ tập trung của điểm xếp hạng, không phải xác suất mã được chọn là đúng."
+  },
+  {
+    "section": "5.5.1",
+    "before": "Hai luồng dùng chung BM25, E5, RRF và kiểm tra thuộc tính. Baseline lấy Top-1; baseline + mmBERT gửi đúng Top-5 cho mọi query đủ năm ứng viên, kể cả exact; khi thiếu ứng viên, hệ thống giữ kết quả baseline. Query chỉ có tên, ứng viên giữ tên và đơn vị; không dùng GTE hoặc ngưỡng chấp nhận bổ sung. ",
+    "after": "Hai luồng dùng chung BM25, E5, RRF và kiểm tra thuộc tính. Baseline lấy Top-1; baseline + mmBERT gửi đúng Top-5 cho mọi query đủ năm ứng viên, kể cả exact; khi thiếu ứng viên, hệ thống giữ kết quả baseline. Query chỉ có tên, ứng viên giữ tên và đơn vị; không dùng GTE hoặc ngưỡng chấp nhận bổ sung. Để đo riêng chi phí bổ sung mmBERT, phép đo này không áp dụng ConfidenceGate ở mục 5.3.3."
+  }
+]
