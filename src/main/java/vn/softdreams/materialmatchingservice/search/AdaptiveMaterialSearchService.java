@@ -144,6 +144,10 @@ public class AdaptiveMaterialSearchService {
                 hardIndexes.add(i);
             }
         }
+        long baselineFastPath = decisions.stream().filter(ConfidenceGate.GateDecision::isEasy).count();
+        long insufficient = searchable.size() - baselineFastPath - hardIndexes.size();
+        latencyLog.info("stage=adaptive_route count={} mmbertRequested={} baselineFastPath={} insufficient={} policy={}",
+            searchable.size(), hardIndexes.size(), baselineFastPath, Math.max(0L, insufficient), gate.getPolicyVersion());
         long jointStarted = System.nanoTime();
         List<JointMatchOutcome> outcomes;
         try {

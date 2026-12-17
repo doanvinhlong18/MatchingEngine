@@ -140,6 +140,11 @@ material-matching:
     company-max-boost: ${MATERIAL_HABIT_COMPANY_MAX_BOOST:0.01}
     maximum-gap: ${MATERIAL_HABIT_MAXIMUM_GAP:0.05}
   search:
+    # Empty by default for an unsecured local endpoint; profile values enable basic auth/API key.
+    api-key: ""
+    username: ""
+    password: ""
+    ca-certificate: ""
     reranker:
       concurrency: ${MATERIAL_SEARCH_RERANKER_CONCURRENCY:8}
     online-evaluation:

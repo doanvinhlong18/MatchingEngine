@@ -12,6 +12,13 @@ public class MaterialSearchProperties {
     private boolean enabled;
     private Mode mode = Mode.LEGACY;
     private String endpoint = "http://localhost:9200";
+    /** Elasticsearch API key (the base64 id:key value); takes precedence over basic auth. */
+    private String apiKey;
+    /** Basic-auth credentials for a secured local or remote Elasticsearch endpoint. */
+    private String username;
+    private String password;
+    /** Optional PEM CA bundle for an HTTPS endpoint signed by a private CA. */
+    private String caCertificate;
     private String physicalIndex = "material-goods-v1-000001";
     private String readAlias = "material-goods-read-v1";
     private String writeAlias = "material-goods-write-v1";
@@ -77,6 +84,14 @@ public class MaterialSearchProperties {
     public void setMode(Mode mode) { this.mode = mode; }
     public String getEndpoint() { return endpoint; }
     public void setEndpoint(String endpoint) { this.endpoint = endpoint; }
+    public String getApiKey() { return apiKey; }
+    public void setApiKey(String apiKey) { this.apiKey = apiKey; }
+    public String getUsername() { return username; }
+    public void setUsername(String username) { this.username = username; }
+    public String getPassword() { return password; }
+    public void setPassword(String password) { this.password = password; }
+    public String getCaCertificate() { return caCertificate; }
+    public void setCaCertificate(String caCertificate) { this.caCertificate = caCertificate; }
     public String getPhysicalIndex() { return physicalIndex; }
     public void setPhysicalIndex(String physicalIndex) { this.physicalIndex = physicalIndex; }
     public String getReadAlias() { return readAlias; }

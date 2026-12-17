@@ -62,6 +62,8 @@ public class PythonJointMatcherClient implements JointMatcherClient {
         try {
             acquired = budget > 0 && permits.tryAcquire(Math.min(budget, properties.getQueueTimeout().toNanos()), TimeUnit.NANOSECONDS);
             MatchingTrace.event("java_wait", Map.of("ms", (System.nanoTime() - started) / 1e6, "acquired", acquired));
+            latencyLog.info("stage=joint_admission groups={} acquired={} waitMs={}", requests.size(), acquired,
+                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
             if (!acquired) { return failures(requests.size(), budget <= 0 ? "deadline_exceeded" : "client_overloaded"); }
             for (int offset = 0; offset < requests.size(); offset += properties.getBatchSize()) {
                 List<JointMatchRequest> chunk = requests.subList(offset, Math.min(requests.size(), offset + properties.getBatchSize()));
@@ -89,6 +91,11 @@ public class PythonJointMatcherClient implements JointMatcherClient {
                         List<JointMatchOutcome> outcomes = parse(response.body(), chunk);
                         if (outcomes.stream().allMatch(JointMatchOutcome::isSuccess)) { circuit.recordSuccess(); }
                         else { circuit.recordFailure(); }
+                        long none = outcomes.stream().filter(JointMatchOutcome::isSuccess)
+                            .filter(JointMatchOutcome::isNone).count();
+                        long failed = outcomes.stream().filter(value -> !value.isSuccess()).count();
+                        latencyLog.info("stage=joint_outcome groups={} selected={} none={} failed={} modelId={}",
+                            outcomes.size(), outcomes.size() - none - failed, none, failed, properties.getModelId());
                         output.addAll(outcomes);
                     }
                 } catch (HttpTimeoutException error) {
@@ -147,6 +154,8 @@ public class PythonJointMatcherClient implements JointMatcherClient {
                 MatchingTrace.event("python_" + kind, Map.of("ms", elapsed, "groups", requests.size()));
                 meters.timer("material_matching.joint.service", "stage", kind)
                     .record((long) (elapsed * 1_000_000), TimeUnit.NANOSECONDS);
+                latencyLog.info("stage=joint_python_timing kind={} groups={} valueMs={} modelId={}",
+                    kind, requests.size(), elapsed, properties.getModelId());
             }
         }
         Map<String, JsonNode> byId = new HashMap<>();

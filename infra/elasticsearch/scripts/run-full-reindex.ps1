@@ -1,17 +1,33 @@
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [string]$PhysicalIndex = 'material-goods-v1-000001',
+    # local: ES/TEI/Kafka tren localhost. dev: ES/TEI tren VM 10.100.120.67, Kafka TEST (application-dev.yml).
+    # prod: theo cau hinh profile prod - chi nguoi phu trach prod chay, tren may co quyen prod.
+    # Ten bien khong dung $Profile vi trung bien tu dong cua PowerShell; goi bang -Profile qua alias.
+    [Alias('Profile')]
+    [ValidateSet('local', 'dev', 'prod')]
+    [string]$SpringProfile = 'local',
     [string]$ModelDirectory,
     [switch]$Execute
 )
 $ErrorActionPreference = 'Stop'
+if ($SpringProfile -eq 'prod') {
+    # Prod luon reindex vao generation MOI chua phuc vu (khong de mac dinh 000001 vo tinh ghi de generation dang dung).
+    if (-not $PSBoundParameters.ContainsKey('PhysicalIndex')) {
+        throw 'Profile prod bat buoc truyen -PhysicalIndex (generation moi, chua phuc vu).'
+    }
+    if ($Execute -and -not $WhatIfPreference) {
+        $typed = Read-Host "Reindex PROD vao '$PhysicalIndex' va chuyen read alias. Go lai ten index de xac nhan"
+        if ($typed -ne $PhysicalIndex) { throw 'Huy: ten index xac nhan khong khop.' }
+    }
+}
 $repositoryRoot = Resolve-Path (Join-Path $PSScriptRoot '..\..\..')
 if (-not $ModelDirectory) {
     $ModelDirectory = Join-Path $repositoryRoot 'models\multilingual-e5-small\919cfbe11fbf4f1b9bb321007c46c14feaf84227'
 }
 $executeValue = $Execute.IsPresent.ToString().ToLowerInvariant()
 $arguments = @(
-    '--spring.profiles.active=dev',
+    "--spring.profiles.active=$SpringProfile",
     '--spring.devtools.restart.enabled=false',
     '--server.port=0',
     '--grpc.server.port=0',
@@ -28,7 +44,7 @@ $arguments = @(
     "--material-matching.search.physical-index=$PhysicalIndex"
 )
 $mode = if ($Execute) { 'EXECUTE and switch read alias after L1' } else { 'DRY RUN' }
-if ($PSCmdlet.ShouldProcess($PhysicalIndex, $mode)) {
+if ($PSCmdlet.ShouldProcess("$PhysicalIndex (profile $SpringProfile)", $mode)) {
     Push-Location $repositoryRoot
     try {
         # Compile first so protobuf-generated gRPC classes are always available after a clean build.

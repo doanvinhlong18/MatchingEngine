@@ -10,7 +10,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $repositoryRoot = Resolve-Path (Join-Path $PSScriptRoot '..\..\..')
 $arguments = @(
-    '--spring.profiles.active=dev', '--spring.devtools.restart.enabled=false', '--server.port=0', '--grpc.server.port=0',
+    '--spring.profiles.active=local', '--spring.devtools.restart.enabled=false', '--server.port=0', '--grpc.server.port=0',
     '--material-matching.search.enabled=true', '--material-matching.search.embedding.enabled=false',
     '--material-matching.search.indexer.enabled=true', '--material-matching.search.indexer.workers-enabled=false',
     '--material-matching.search.indexer.dlq-replay.enabled=true',

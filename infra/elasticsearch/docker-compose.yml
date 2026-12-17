@@ -1,37 +1,72 @@
 name: material-goods-search-local
 
+# LOCAL ONLY. Security is ON (basic auth over plain HTTP, ports bound to 127.0.0.1).
+# Accounts, permissions and procedures: SECURITY_SETUP.md. The passwords below are local-only values.
+x-local-credentials: &local-credentials
+  ELASTIC_PASSWORD: "iiuoPwyEhXWgCDrgIE8ZCG6NnyrpiCcL"
+  KIBANA_PASSWORD: "zM_VdGFxJ_IfYC17f7cB73WreAeyOxIh"
+  MATERIAL_SEARCH_ES_USERNAME: "material_matching_app"
+  MATERIAL_SEARCH_ES_PASSWORD: "1SSwumT01PCEmMjHhSquR5SBawp_iCiA"
+
 services:
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:${ELASTIC_VERSION:-8.19.20}
     environment:
       discovery.type: single-node
-      xpack.security.enabled: "false"
+      xpack.security.enabled: "true"
       xpack.security.enrollment.enabled: "false"
+      xpack.security.http.ssl.enabled: "false"
+      xpack.security.transport.ssl.enabled: "false"
+      # Bootstrap password of the elastic superuser; the "setup" service persists it in the .security index.
+      ELASTIC_PASSWORD: "iiuoPwyEhXWgCDrgIE8ZCG6NnyrpiCcL"
       ES_JAVA_OPTS: "-Xms${ELASTICSEARCH_HEAP:-1g} -Xmx${ELASTICSEARCH_HEAP:-1g}"
     ports:
       - "127.0.0.1:${ELASTICSEARCH_HOST_PORT:-9200}:9200"
     volumes:
       - elasticsearch-data:/usr/share/elasticsearch/data
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health?wait_for_status=yellow >/dev/null"]
+      # Up = answers HTTP and cluster >= yellow. 401 also counts as "up" so a password drift is reported
+      # by the setup service / start.ps1 (with a fix) instead of the stack hanging on this check.
+      test: ["CMD-SHELL", "code=$$(curl -s -o /dev/null -w '%{http_code}' -u \"elastic:$${ELASTIC_PASSWORD}\" 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s'); [ \"$$code\" = 200 ] || [ \"$$code\" = 401 ]"]
       interval: 10s
-      timeout: 5s
+      timeout: 10s
       retries: 30
       start_period: 30s
     restart: unless-stopped
+
+  # One-shot and idempotent: persists the elastic password, sets kibana_system, creates the Engine role/user.
+  # Runs on every `docker compose up`; Kibana starts only after it succeeded.
+  setup:
+    image: docker.elastic.co/elasticsearch/elasticsearch:${ELASTIC_VERSION:-8.19.20}
+    environment:
+      <<: *local-credentials
+    volumes:
+      - ./scripts/setup-security.sh:/usr/local/bin/setup-security.sh:ro
+    entrypoint: ["bash", "/usr/local/bin/setup-security.sh"]
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    restart: "no"
 
   kibana:
     image: docker.elastic.co/kibana/kibana:${ELASTIC_VERSION:-8.19.20}
     environment:
       ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+      ELASTICSEARCH_USERNAME: kibana_system
+      ELASTICSEARCH_PASSWORD: "zM_VdGFxJ_IfYC17f7cB73WreAeyOxIh"
       TELEMETRY_ENABLED: "false"
+      # Do not change XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY: existing encrypted saved objects need it.
+      XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY: "4bd77b0e44d77de326a2a6561c9c29c0278305df695d3e385ff8a5bb2eeb224f"
+      XPACK_REPORTING_ENCRYPTIONKEY: "ae119a65d571cd6cd1dc7201eda55f080d22ade56f4aaf9cd4bf416e3a1db41a"
+      XPACK_SECURITY_ENCRYPTIONKEY: "4eb7439c67a3827ff75da88ae6d70f1189c662ab9276c38e97ede145b647cc71"
     ports:
       - "127.0.0.1:${KIBANA_HOST_PORT:-5601}:5601"
     depends_on:
-      elasticsearch:
-        condition: service_healthy
+      setup:
+        condition: service_completed_successfully
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:5601/api/status >/dev/null"]
+      # With security on, / answers 302 (redirect to login) once Kibana is up; /api/status needs auth.
+      test: ["CMD-SHELL", "curl -s -I http://localhost:5601 | grep -q 'HTTP/1.1 302 Found'"]
       interval: 10s
       timeout: 5s
       retries: 30

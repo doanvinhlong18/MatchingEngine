@@ -1,0 +1,14 @@
+{
+  "profile": "mono-print",
+  "preview_scale": 1,
+  "reviewed_figures": 8,
+  "clipping": "Không có nhãn hoặc số liệu bị cắt khỏi hình.",
+  "text_overlap": "Tên bước, tên thành phần và nhãn số nằm tách nhau; các giá trị của hai series không đè lên nhau.",
+  "connector_labels": "Nhãn quyết định và giao thức có nền che, đặt cạnh đoạn nối tương ứng.",
+  "connector_routes": "Các đường nối có đầu cuối xác định, không xuyên qua khối khác; các ngã rẽ dùng góc vuông bo tròn.",
+  "spacing": "Khoảng cách giữa các khối đồng cấp nhất quán; phần trống được dùng cho hành lang nối và nhãn trục.",
+  "data_integrity": "Giữ nguyên sáu tỷ lệ đặc trưng, bảy điểm macro coverage, 12 số đo latency và 12 giá trị tải.",
+  "axis_integrity": "Trục cột bắt đầu từ 0; macro coverage ghi rõ miền 50–55%; tải giữ ba mức đồng thời gốc.",
+  "grayscale": "Hai luồng dùng mức xám, kiểu nét và ký hiệu riêng, không dựa vào màu để phân biệt.",
+  "scope": "Chỉ thay hình, không sửa văn bản hoặc bảng của báo cáo."
+}

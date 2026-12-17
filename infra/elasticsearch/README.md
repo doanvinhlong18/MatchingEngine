@@ -2,7 +2,7 @@
 
 > Đối chiếu code ngày 14/10/2026. Xem [hiện trạng/evidence](../../docs/README.md) và [runbook đầy đủ](../../docs/semantic-search-local-runbook.md).
 
-Local stack pin Elasticsearch/Kibana `8.19.20`, bind `127.0.0.1:9200/5601`, security tắt chỉ cho local. Model embedding là `intfloat/multilingual-e5-small` revision `919cfbe11fbf4f1b9bb321007c46c14feaf84227`, vector 384 chiều. Dev mặc định dùng TEI `8093`; ONNX float32 là provider cấu hình thay thế. Artifact ONNX nằm trong `models/` và không commit Git.
+Local stack pin Elasticsearch/Kibana `8.19.20`, bind `127.0.0.1:9200/5601`, **security bật** (basic auth, không TLS): tài khoản, mật khẩu và cách vận hành xem [SECURITY_SETUP.md](SECURITY_SETUP.md). Model embedding là `intfloat/multilingual-e5-small` revision `919cfbe11fbf4f1b9bb321007c46c14feaf84227`, vector 384 chiều. Dev mặc định dùng TEI `8093`; ONNX float32 là provider cấu hình thay thế. Artifact ONNX nằm trong `models/` và không commit Git.
 
 ## Khởi động và kiểm tra
 
@@ -42,7 +42,7 @@ $env:MATERIAL_SEARCH_ENABLED='true'
 $env:MATERIAL_SEARCH_EMBEDDING_ENABLED='true'
 $env:MATERIAL_SEARCH_INDEXER_ENABLED='true'
 $env:MATERIAL_SEARCH_MODE='SHADOW'
-mvn spring-boot:run -Dspring-boot.run.profiles=dev
+mvn spring-boot:run -Dspring-boot.run.profiles=local
 ```
 
 Profile `dev` hiện mặc định `HYBRID`, physical index `000002`, TEI và indexer bật. Đoạn trên chủ động override `SHADOW` để so sánh sau reindex. Bootstrap môi trường mới phải override `LEGACY`/indexer tắt như runbook, không dựa vào default dev. Full Phase 3 đã pass local held-out gate; baseline TEI/ONNX fail lịch sử không đồng nghĩa full pipeline fail. Chỉ phục vụ hybrid ở môi trường đích sau gate dữ liệu/quality/hardening phù hợp.

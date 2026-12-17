@@ -47,3 +47,34 @@ vì vậy không gán các số đo cũ cho luồng có gate hoặc suy ra phầ
 Các sửa đổi latency và tối ưu CPU từ worktree `latency-chapter5` đã được sao chép
 nguyên trạng sang worktree `do-an` để tập trung mã đồ án. Bản cũ và artifact đo
 được giữ lại. Mô tả luồng và nguồn sơ đồ báo cáo nằm trong `docs/report/`.
+
+## Tập hiệu chỉnh và phép đo riêng cho gate
+
+`dev synthetic` của policy là 174 truy vấn: 166 truy vấn SELECT giữ mô tả hóa đơn
+gốc, đối chiếu với tên vật tư được biến đổi có giữ nghĩa trong danh mục mô phỏng
+875 mục, cộng 8 truy vấn NONE tự tạo. Đây là tập phát triển riêng để hiệu chỉnh định tuyến, không
+phải dev 1.130 nhóm của mô hình. Nguồn đã đóng băng được xác minh bằng hash
+trong policy. Không chọn lại T hoặc H trên Test500/Hard240.
+
+Runner mới dùng `ConfidenceGateHarness`, gọi trực tiếp
+`AdaptiveMaterialSearchService` và `ConfidenceGate` của cấu hình `do-an`. Tên
+`mmbert` trong log runner này chỉ nhánh **có gate**, được khai báo rõ trong
+`protocol.json`; các log all-five lịch sử vẫn giữ nguyên ý nghĩa.
+
+```powershell
+mvn.cmd -q -DskipTests test-compile dependency:build-classpath '-Dmdep.includeScope=test' '-Dmdep.outputFile=target/latency-classpath.txt'
+python scripts/evaluate_confidence_gate.py run --output benchmark/reports/confidence-gate/<run-id-moi>
+```
+
+Đo gRPC local, batch 5, concurrency 1, ba lượt qua đủ 740 truy vấn; warm-up trên
+dev 1.130 nhóm ít nhất 30 request và 30 giây, không tính vào kết quả. Báo tỷ lệ
+gọi mô hình theo 740 truy vấn duy nhất; chất lượng cũng chỉ đếm một lần cho mỗi
+query. Đối chiếu ID đích gốc trên 370 SELECT; NONE chỉ chấm khi tất cả ID mới
+đều đã có nhãn âm trong nhóm gốc. Không công bố accuracy của toàn bộ 740 khi
+chưa đủ nhãn. Không gọi model ở nhánh baseline; ở nhánh có gate, số hoàn tất
+inference phải bằng số gate yêu cầu gọi. Lỗi hạ tầng/fallback làm lượt đo
+không hợp lệ, không được trình bày như kết quả tăng tốc.
+
+Lượt `gate-20261216-01` dừng tại kiểm tra tài nguyên trước khi khởi chạy Java:
+RAM trống 0,55 GiB, commit trống 2,50 GiB sau khi Python báo sẵn sàng. Chưa có
+mẫu latency hoặc kết quả chất lượng mới; không lấy số lịch sử điền thay.

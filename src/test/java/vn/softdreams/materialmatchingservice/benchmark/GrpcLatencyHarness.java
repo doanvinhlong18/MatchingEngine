@@ -30,7 +30,7 @@ import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
 
 /** Opt-in real TCP gRPC benchmark. Never loaded by Spring or normal tests. */
-public final class GrpcLatencyHarness implements AutoCloseable {
+public class GrpcLatencyHarness implements AutoCloseable {
     static final ObjectMapper JSON = new ObjectMapper();
     static final UUID COMPANY = UUID.fromString("00000000-0000-0000-0000-000000000001");
     static final Metadata.Key<String> REQUEST_ID = Metadata.Key.of("benchmark-request-id", Metadata.ASCII_STRING_MARSHALLER);

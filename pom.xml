@@ -192,6 +192,11 @@
             <artifactId>guava</artifactId>
             <version>30.1.1-jre</version>
         </dependency>
+        <dependency>
+            <groupId>com.core</groupId>
+            <artifactId>grpc-contract</artifactId>
+            <version>1.0.0-SNAPSHOT</version>
+        </dependency>
         <!-- Reused from dbtservice: MaterialGoods domain entity / DTOs live here (core.eb.model.*) -->
         <dependency>
             <groupId>com.core</groupId>

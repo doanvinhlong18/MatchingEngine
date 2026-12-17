@@ -39,3 +39,4 @@ logs/
 # Benchmark Python caches and generated local reports.
 **/__pycache__/
 /benchmark/reports/adaptive-local/
+/benchmark/reports/confidence-gate/

@@ -1,0 +1,129 @@
+{
+  "profile": "mono-print",
+  "source": "C:\\Users\\Admin\\.codex\\worktrees\\do-an\\MaterialGoodsMatchingEngine\\benchmark\\reports\\adaptive-local\\report-confidence-gate-20261215\\docs-after.docx",
+  "source_sha256": "73c81bf1fd5b73a3c655d15deda0aed7113ecc10d0a132c590cf3a00f72beb47",
+  "technical_content_changed": false,
+  "measurement_values_changed": false,
+  "figures": [
+    {
+      "slug": "fig-2-1-catalog-flow",
+      "title": "Quy trình xây dựng danh mục chuẩn",
+      "visual_type": "Flowchart",
+      "size": "fit",
+      "viewBox": [
+        0,
+        0,
+        640,
+        312
+      ],
+      "detail": "faithful",
+      "audience": "engineer",
+      "fidelity": "Giữ đủ sáu bước; chỉ rút gọn nhãn, không thay đổi thứ tự."
+    },
+    {
+      "slug": "fig-5-1-invoice-flow",
+      "title": "Luồng gợi ý vật tư trên hóa đơn",
+      "visual_type": "Flowchart",
+      "size": "fit",
+      "viewBox": [
+        0,
+        0,
+        640,
+        312
+      ],
+      "detail": "faithful",
+      "audience": "engineer",
+      "fidelity": "Giữ đủ sáu bước; chỉ rút gọn nhãn, không thay đổi thứ tự."
+    },
+    {
+      "slug": "fig-5-2-architecture",
+      "title": "Kiến trúc các thành phần đối sánh",
+      "visual_type": "Architecture",
+      "size": "fit",
+      "viewBox": [
+        0,
+        0,
+        744,
+        464
+      ],
+      "detail": "faithful",
+      "audience": "engineer",
+      "fidelity": "Giữ đủ chín thành phần, giao thức và chiều kết nối; CDC/Kafka/Indexer tiếp tục gộp như hình cũ."
+    },
+    {
+      "slug": "fig-5-3-confidence-gate",
+      "title": "Định tuyến bằng ConfidenceGate",
+      "visual_type": "Flowchart",
+      "size": "fit",
+      "viewBox": [
+        0,
+        0,
+        640,
+        680
+      ],
+      "detail": "faithful",
+      "audience": "engineer",
+      "fidelity": "Giữ chín khối và hai quyết định; thiếu năm ứng viên không gọi mô hình; không thêm số đo hoặc kết quả calibration."
+    },
+    {
+      "slug": "fig-2-2-feature-coverage",
+      "title": "Độ bao phủ các nhóm đặc trưng",
+      "visual_type": "Bar",
+      "size": "fit",
+      "viewBox": [
+        0,
+        0,
+        640,
+        344
+      ],
+      "detail": "faithful",
+      "audience": "engineer",
+      "fidelity": "Giữ sáu nhóm, thứ tự và toàn bộ tỷ lệ; trục giá trị bắt đầu từ 0."
+    },
+    {
+      "slug": "fig-2-3-macro-coverage",
+      "title": "Macro coverage theo số cụm",
+      "visual_type": "Line",
+      "size": "fit",
+      "viewBox": [
+        0,
+        0,
+        640,
+        364
+      ],
+      "detail": "faithful",
+      "audience": "engineer",
+      "fidelity": "Giữ bảy điểm và miền trục tung 50–55%; ghi rõ miền trục để không phóng đại khác biệt."
+    },
+    {
+      "slug": "fig-5-4-latency",
+      "title": "Độ trễ P50 và P95 theo batch",
+      "visual_type": "Grouped bar",
+      "size": "fit",
+      "viewBox": [
+        0,
+        0,
+        640,
+        364
+      ],
+      "detail": "faithful",
+      "audience": "engineer",
+      "fidelity": "Giữ 12 số đo, đơn vị ms, ba batch và hai cấu hình; các trục con đều bắt đầu từ 0 và in đầy đủ mốc riêng."
+    },
+    {
+      "slug": "fig-5-5-load",
+      "title": "Thông lượng và P95 theo mức tải",
+      "visual_type": "Line",
+      "size": "fit",
+      "viewBox": [
+        0,
+        0,
+        640,
+        412
+      ],
+      "detail": "faithful",
+      "audience": "engineer",
+      "fidelity": "Giữ 12 giá trị và ba mức đồng thời; không thêm điểm nội suy, không gộp hai đơn vị vào một trục."
+    }
+  ]
+}

@@ -5,7 +5,7 @@
 #
 # The 4 group datasources below are cloned verbatim from dbtservice's
 # application-dev.yml: they point at the SAME physical SQL Server databases
-# (EB99_GR1 / EB99_GR2) where the MaterialGoods table actually lives - see
+# (EB200_GR1 / EB200_GR2) where the MaterialGoods table actually lives - see
 # material-goods-matching-plan.md mục 0 for why this service reads it
 # directly instead of through dbtservice's own DataSourceRouting.
 #
@@ -20,9 +20,9 @@ spring:
       enabled: false
   datasource133Group1:
     type: com.zaxxer.hikari.HikariDataSource
-    url: jdbc:sqlserver://10.110.122.62:1433;database=EB99_GR1
+    url: jdbc:sqlserver://10.110.122.65:1433;database=EB133_GR1
     username: sa
-    password: 3yR8^0TMVAV
+    password: EaSYBoOK@Sds((2024
     poolName: mmsGroup133_1
     hikari:
       auto-commit: false
@@ -41,9 +41,9 @@ spring:
       show-sql: true
   datasource133Group2:
     type: com.zaxxer.hikari.HikariDataSource
-    url: jdbc:sqlserver://10.110.122.63:1433;database=EB99_GR2
+    url: jdbc:sqlserver://10.110.122.64:1433;database=EB133_GR2
     username: sa
-    password: 123456a@
+    password: EaSYBoOK@Sds((2024
     poolName: ebwebGroup2023
     hikari:
       auto-commit: false
@@ -62,10 +62,10 @@ spring:
       show-sql: true
   datasource200Group1:
     type: com.zaxxer.hikari.HikariDataSource
-    url: jdbc:sqlserver://10.110.122.62:1433;database=EB99_GR1
+    url: jdbc:sqlserver://10.110.122.65:1433;database=EB133_GR1
     username: sa
-    password: 3yR8^0TMVAV
-    poolName: mmsGroup200_1
+    password: EaSYBoOK@Sds((2024
+    poolName: mmsGroup133_1
     hikari:
       auto-commit: false
       data-source-properties:
@@ -82,9 +82,9 @@ spring:
       show-sql: true
   datasource200Group2:
     type: com.zaxxer.hikari.HikariDataSource
-    url: jdbc:sqlserver://10.110.122.63:1433;database=EB99_GR2
+    url: jdbc:sqlserver://10.110.122.64:1433;database=EB133_GR2
     username: sa
-    password: 123456a@
+    password: EaSYBoOK@Sds((2024
     poolName: ebwebGroup2023
     hikari:
       auto-commit: false
@@ -115,7 +115,9 @@ material-matching:
     enabled: true
     mode: HYBRID
     endpoint: http://localhost:9200
-    physical-index: material-goods-v1-000004
+    username: material_matching_app
+    password: 1SSwumT01PCEmMjHhSquR5SBawp_iCiA
+    physical-index: material-goods-v1-000001
     read-alias: material-goods-read-v1
     write-alias: material-goods-write-v1
     lexical-coverage-boost: 8
@@ -170,12 +172,12 @@ material-matching:
       enabled: true
       sources:
         eb99-gr1:
-          database: EB99_GR1
+          database: EB133_GR1
           routing-key: '133_1'
           routing-keys: ['133_1', '200_1']
           topic-prefix: cdc.eb99-gr1
         eb99-gr2:
-          database: EB99_GR2
+          database: EB133_GR2
           routing-key: '133_2'
           routing-keys: ['133_2', '200_2']
           topic-prefix: cdc.eb99-gr2

@@ -1,0 +1,153 @@
+{
+  "source_sha256": "73c81bf1fd5b73a3c655d15deda0aed7113ecc10d0a132c590cf3a00f72beb47",
+  "latency": [
+    {
+      "batch": 1,
+      "configuration": "Baseline",
+      "requests": 2220,
+      "p50_ms": 40.3,
+      "p95_ms": 61.8
+    },
+    {
+      "batch": 1,
+      "configuration": "Baseline + mmBERT",
+      "requests": 2220,
+      "p50_ms": 206.6,
+      "p95_ms": 299.9
+    },
+    {
+      "batch": 5,
+      "configuration": "Baseline",
+      "requests": 444,
+      "p50_ms": 114.9,
+      "p95_ms": 166.7
+    },
+    {
+      "batch": 5,
+      "configuration": "Baseline + mmBERT",
+      "requests": 444,
+      "p50_ms": 964.0,
+      "p95_ms": 1333.7
+    },
+    {
+      "batch": 20,
+      "configuration": "Baseline",
+      "requests": 111,
+      "p50_ms": 501.9,
+      "p95_ms": 682.7
+    },
+    {
+      "batch": 20,
+      "configuration": "Baseline + mmBERT",
+      "requests": 111,
+      "p50_ms": 3963.2,
+      "p95_ms": 4887.1
+    }
+  ],
+  "load": [
+    {
+      "concurrency": 1,
+      "configuration": "Baseline",
+      "completed_total": "1.506/1.506",
+      "query_s": 41.82,
+      "p95_ms": 164.1,
+      "fallback_pct": 0.0
+    },
+    {
+      "concurrency": 1,
+      "configuration": "Baseline + mmBERT",
+      "completed_total": "181/181",
+      "query_s": 5.02,
+      "p95_ms": 1306.1,
+      "fallback_pct": 0.0
+    },
+    {
+      "concurrency": 2,
+      "configuration": "Baseline",
+      "completed_total": "2.206/2.206",
+      "query_s": 61.23,
+      "p95_ms": 224.2,
+      "fallback_pct": 0.0
+    },
+    {
+      "concurrency": 2,
+      "configuration": "Baseline + mmBERT",
+      "completed_total": "196/196",
+      "query_s": 5.41,
+      "p95_ms": 2337.6,
+      "fallback_pct": 0.0
+    },
+    {
+      "concurrency": 4,
+      "configuration": "Baseline",
+      "completed_total": "2.284/2.284",
+      "query_s": 63.37,
+      "p95_ms": 419.8,
+      "fallback_pct": 0.0
+    },
+    {
+      "concurrency": 4,
+      "configuration": "Baseline + mmBERT",
+      "completed_total": "197/197",
+      "query_s": 5.39,
+      "p95_ms": 4359.2,
+      "fallback_pct": 0.0
+    }
+  ],
+  "feature_coverage": [
+    [
+      "Token",
+      91.43
+    ],
+    [
+      "Bigram",
+      82.87
+    ],
+    [
+      "Số",
+      89.27
+    ],
+    [
+      "Số kèm đơn vị",
+      97.42
+    ],
+    [
+      "Mã",
+      80.7
+    ],
+    [
+      "Đơn vị",
+      98.96
+    ]
+  ],
+  "macro_coverage": [
+    [
+      16,
+      51.09
+    ],
+    [
+      32,
+      51.36
+    ],
+    [
+      64,
+      51.8
+    ],
+    [
+      128,
+      53.51
+    ],
+    [
+      256,
+      53.89
+    ],
+    [
+      512,
+      53.58
+    ],
+    [
+      1024,
+      53.74
+    ]
+  ]
+}
