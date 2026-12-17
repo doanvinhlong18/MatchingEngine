@@ -38,7 +38,7 @@ public class MaterialSearchConfiguration {
     public RestClient materialSearchRestClient(MaterialSearchProperties properties) throws IOException {
         HttpHost host = HttpHost.create(properties.getEndpoint());
         org.elasticsearch.client.RestClientBuilder builder = RestClient.builder(host)
-            .setRequestConfigCallback(builder -> builder
+            .setRequestConfigCallback(requestBuilder -> requestBuilder
                 .setConnectTimeout(Math.toIntExact(properties.getConnectTimeout().toMillis()))
                 .setSocketTimeout(Math.toIntExact(properties.getSocketTimeout().toMillis())));
 
