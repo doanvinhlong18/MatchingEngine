@@ -3,6 +3,8 @@
 material-matching:
   search:
     enabled: true
+    # Active synthetic catalog update; original database/index snapshots are preserved.
+    physical-index: material-goods-v1-20261217-history-150114
     mode: ADAPTIVE
     embedding:
       enabled: true
@@ -12,8 +14,14 @@ material-matching:
     reranker:
       enabled: false
     adaptive:
-      # Frozen synthetic-dev calibration: T=0.05, normalized H <= 0.74.
+      # Default retained for historical compatibility: T=0.05, H<=0.74.
+      # Candidate gate-entropy-history-synthetic.v2.json has T=0.02, H<=0.67;
+      # held-out bypass precision 93.33% misses the 99% target, so use only opt-in.
       gate-policy-file: ${MATERIAL_DO_AN_GATE_POLICY_FILE:classpath:config/adaptive/gate-entropy-synthetic-dev.v2.json}
+      history-log-enabled: ${MATERIAL_DO_AN_HISTORY_LOG_ENABLED:true}
+      model-code-retrieval-enabled: true
+      require-retrieval-evidence: true
+      reject-unsafe-model-fallback: true
       minimum-select-probability: 0
       minimum-select-margin: 0
     joint-matcher:
@@ -22,7 +30,8 @@ material-matching:
       model-id: mmbert-joint-full-epoch3
       checkpoint-sha256: 666a27b3d48bffd3d9fc762b61579c76f818aafa5a13e043025d2790f708978c
       connect-timeout: 2s
-      request-timeout: 10s
+      # Total budget shared by all mmBERT HTTP chunks of one Engine request.
+      request-timeout: 30s
       queue-timeout: 100ms
       concurrency: 4
       batch-size: 5

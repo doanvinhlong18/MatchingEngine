@@ -59,13 +59,20 @@ public class MaterialSearchAggregateRepository {
     }
 
     public List<MaterialIdentity> findActivePage(CdcSourceRegistry.Source source, UUID lastId, int pageSize) {
+        return findActivePage(source, null, lastId, pageSize);
+    }
+
+    public List<MaterialIdentity> findActivePage(CdcSourceRegistry.Source source, UUID companyId, UUID lastId, int pageSize) {
         return withRouting(source.getPrimaryRoutingKey(), () -> {
             String sql = "SELECT ID, CompanyID FROM MaterialGoods WHERE IsActive = 1 " +
+                (companyId == null ? "" : "AND CompanyID = ? ") +
                 (lastId == null ? "" : "AND ID > ? ") +
                 "ORDER BY ID OFFSET 0 ROWS FETCH NEXT ? ROWS ONLY";
-            Object[] args = lastId == null ? new Object[] { pageSize } :
-                new Object[] { SqlServerUuidCodec.toDatabaseUuid(lastId), pageSize };
-            return jdbcTemplate.query(sql, args, (rs, rowNum) -> new MaterialIdentity(readUuid(rs, "ID"), readUuid(rs, "CompanyID")));
+            List<Object> args = new ArrayList<>();
+            if (companyId != null) { args.add(SqlServerUuidCodec.toDatabaseUuid(companyId)); }
+            if (lastId != null) { args.add(SqlServerUuidCodec.toDatabaseUuid(lastId)); }
+            args.add(pageSize);
+            return jdbcTemplate.query(sql, args.toArray(), (rs, rowNum) -> new MaterialIdentity(readUuid(rs, "ID"), readUuid(rs, "CompanyID")));
         });
     }
 

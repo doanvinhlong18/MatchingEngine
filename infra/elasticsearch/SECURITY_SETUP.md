@@ -128,6 +128,8 @@ Saved object của Kibana (dashboard, data view) cũng mất theo volume, vì ch
 | `Email connector not specified`, cảnh báo OpenSSL/Chromium sandbox | Cảnh báo môi trường | Bỏ qua được |
 | `no handler found for /_security/...` | Security đang tắt (cấu hình cũ) | Hết khi `xpack.security.enabled=true` |
 | `setup-security.sh: $'\r': command not found` | Script bị checkout với CRLF | `.gitattributes` đã ép `*.sh` dùng LF; chạy `git checkout -- infra/elasticsearch/scripts/setup-security.sh` |
+| Mount `setup-security.sh` lỗi `not a directory` | File bị thiếu, Docker tạo thư mục cùng tên | Khôi phục file script từ Git. `start.ps1` kiểm tra file trước khi khởi động; compose không tự tạo đường dẫn mount bị thiếu |
+| ES đã bật security nhưng Kibana `/login` trả 401 | Kibana còn giữ trạng thái security trước khi ES restart | Chạy `start.ps1`; script khởi động lại Kibana sau khi setup tài khoản thành công |
 
 ## 12. Rollback (không mất dữ liệu)
 
@@ -148,4 +150,7 @@ User và role vẫn nằm trong `.security`. Khi bật lại security, các tài
 
 ## 14. Kết quả kiểm thử
 
-_Chưa chạy._ Hook `guard-db` của bộ kit chặn Claude ghi vào Elastic/Kibana, kể cả bản local. Người dùng cần tự chạy `start.ps1` lần đầu. Phần này sẽ được cập nhật sau khi kiểm tra.
+Kiểm tra local ngày 17/12/2026: Elasticsearch 8.19.20 bật security; truy cập ẩn danh trả 401;
+đăng nhập thành công với `elastic`, `kibana_system`, `material_matching_app`.
+Tài khoản Engine tìm qua `material-goods-read-v1` thành công và bị từ chối API quản trị security (403).
+Setup thoát mã 0; sau khi restart Kibana, trang `/login` trả 200. Giữ nguyên UUID của cả 16 index có trước khi bật security.

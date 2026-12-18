@@ -21,6 +21,112 @@ import vn.softdreams.materialmatchingservice.query.QueryFeatures;
 import vn.softdreams.materialmatchingservice.query.QueryNormalizer;
 
 class AdaptiveMaterialSearchServiceTest {
+    @Test
+    void thesisAbstainsWithoutInferenceWhenEveryShortlistCandidateConflicts() {
+        properties.getAdaptive().setRequireRetrievalEvidence(true);
+        HybridBaselineResult base=pool("Bugi NGK CPR8EA");
+        for (HybridMaterialCandidate candidate : base.getCandidates()) {
+            candidate.getDocument().setMaterialGoodsName("Bugi NGK CPR8EA");
+        }
+        when(baseline.searchBaseline(any(),anyString(),anyList())).thenReturn(List.of(base));
+        String text="Bugi NGK CPR6EA-9";
+        QueryFeatures feature=new QueryFeatures(text,text,text,text,List.of("bugi","ngk","cpr6ea-9"),
+            new AttributeExtractor().extract(text));
+        AdaptiveQueryResult result=service.search(company,"test",List.of(feature)).get(0);
+        assertThat(result.getDecision()).isEqualTo(AdaptiveQueryResult.Decision.MODEL_REVIEW);
+        assertThat(result.getReason()).isEqualTo("all_candidates_attribute_conflict");
+        verifyNoInteractions(joint);
+    }
+
+    @Test
+    void matchingModelOutsideOriginalTopFiveIsPromotedWithoutChangingRrfScores() {
+        properties.getAdaptive().setModelCodeRetrievalEnabled(true);
+        HybridBaselineResult base = pool("Bugi NGK CPR8EA");
+        List<HybridMaterialCandidate> candidates = new ArrayList<>(base.getCandidates());
+        MaterialSearchDocument correct = new MaterialSearchDocument();
+        correct.setMaterialGoodsId(new UUID(0, 999).toString()); correct.setMaterialGoodsName("Bugi NGK CPR6EA-9");
+        candidates.add(new HybridMaterialCandidate(correct, 0.1, false, 0.1));
+        when(baseline.searchBaseline(any(), anyString(), anyList())).thenReturn(
+            List.of(new HybridBaselineResult("test", candidates, base.getBranches())));
+        when(joint.match(anyList())).thenReturn(List.of(outcome(0)));
+        String text = "Bugi hiệu NGK CPR6EA-9";
+        QueryFeatures feature = new QueryFeatures(text, text, text, text, List.of("bugi", "ngk", "cpr6ea-9"),
+            new AttributeExtractor().extract(text));
+        AdaptiveQueryResult result = service.search(company, "test", List.of(feature)).get(0);
+        ArgumentCaptor<List<JointMatchRequest>> captor = ArgumentCaptor.forClass(List.class);
+        verify(joint).match(captor.capture());
+        assertThat(captor.getValue().get(0).getCandidates().get(0).getMaterialGoodsId()).isEqualTo(correct.getMaterialGoodsId());
+        assertThat(result.getBaselineMaterialId()).isEqualTo(correct.getMaterialGoodsId());
+        assertThat(((List<?>) result.getFeatures().get("baselineScores")).get(0)).isEqualTo(0.1d);
+        assertThat(result.getFeatures().get("distributionValid")).isEqualTo(false);
+    }
+
+    @Test
+    void thesisTimeoutCannotTurnAHardQueryIntoAnAutomaticBaselineSelection() {
+        properties.getAdaptive().setRejectUnsafeModelFallback(true);
+        when(baseline.searchBaseline(any(), anyString(), anyList())).thenReturn(List.of(pool("Viet xanh")));
+        when(joint.match(anyList())).thenReturn(List.of(JointMatchOutcome.failure("timeout")));
+        AdaptiveQueryResult result = service.search(company, "test", List.of(query("Hard query"))).get(0);
+        assertThat(result.getDecision()).isEqualTo(AdaptiveQueryResult.Decision.MODEL_REVIEW);
+        assertThat(result.getReason()).isEqualTo("timeout");
+        assertThat(result.isAbstention()).isTrue();
+        assertThat(result.protectsFromHabit()).isTrue();
+    }
+
+    @Test
+    void historyPreservesShortlistMappingWhenModelReordersCandidates() throws Exception {
+        properties.getAdaptive().setHistoryLogEnabled(true);
+        String rawQuery = "Dụng cụ \"viết\"\n0.5mm";
+        when(baseline.searchBaseline(any(), anyString(), anyList())).thenReturn(List.of(pool("Viet xanh")));
+        when(joint.match(anyList())).thenReturn(List.of(outcome(2)));
+        try (HistoryLogCapture capture = new HistoryLogCapture()) {
+            List<AdaptiveQueryResult> result = service.search(company, "test", List.of(query(rawQuery)));
+            com.fasterxml.jackson.databind.JsonNode row = capture.events("ADAPTIVE_QUERY").get(0);
+            assertThat(row.path("query").path("originalText").asText()).isEqualTo(rawQuery);
+            assertThat(row.path("timestamp").asText()).isNotEmpty();
+            assertThat(row.path("companyId").asText()).isEqualTo(company.toString());
+            assertThat(row.path("gate").path("mmbertRequested").asBoolean()).isTrue();
+            assertThat(row.path("shortlistTop5").size()).isEqualTo(5);
+            String modelSelected = row.path("shortlistTop5").get(2).path("materialGoodsId").asText();
+            assertThat(row.path("model").path("selectedMaterialId").asText()).isEqualTo(modelSelected);
+            assertThat(row.path("model").path("adaptiveOutputRanking").get(0).path("materialGoodsId").asText())
+                .isEqualTo(modelSelected);
+            assertThat(result.get(0).getCandidates().get(0).getDocument().getMaterialGoodsId()).isEqualTo(modelSelected);
+            assertThat(row.path("rrfTop20BeforeAttributes").size()).isEqualTo(5);
+        }
+    }
+
+    @Test
+    void historyDistinguishesNoneFromTimeoutAndBaseline() throws Exception {
+        properties.getAdaptive().setHistoryLogEnabled(true);
+        when(baseline.searchBaseline(any(), anyString(), anyList())).thenReturn(List.of(
+            pool("But bi xanh"), pool("Viet do"), pool("Viet xanh")));
+        when(joint.match(anyList())).thenReturn(List.of(JointMatchOutcome.failure("timeout"), outcome(5)));
+        try (HistoryLogCapture capture = new HistoryLogCapture()) {
+            service.search(company, "test", List.of(query("But bi xanh"), query("Hard A"), query("Hard B")));
+            List<com.fasterxml.jackson.databind.JsonNode> rows = capture.events("ADAPTIVE_QUERY");
+            assertThat(rows).hasSize(3);
+            assertThat(rows.get(0).path("gate").path("mmbertRequested").asBoolean()).isFalse();
+            assertThat(rows.get(0).path("decision").asText()).isEqualTo("BASELINE_SELECTED");
+            assertThat(rows.get(1).path("model").path("failure").asText()).isEqualTo("timeout");
+            assertThat(rows.get(1).path("model").path("completed").asBoolean()).isFalse();
+            assertThat(rows.get(1).path("model").path("rawDecision").isNull()).isTrue();
+            assertThat(rows.get(2).path("model").path("rawDecision").asText()).isEqualTo("NONE");
+            assertThat(rows.get(2).path("model").path("completed").asBoolean()).isTrue();
+            assertThat(rows.get(2).path("model").path("selectedMaterialId").isNull()).isTrue();
+            assertThat(rows.get(2).path("fallback").asBoolean()).isFalse();
+        }
+    }
+
+    @Test
+    void historyIsDisabledUnlessExplicitlyEnabled() throws Exception {
+        when(baseline.searchBaseline(any(), anyString(), anyList())).thenReturn(List.of(pool("But bi xanh")));
+        try (HistoryLogCapture capture = new HistoryLogCapture()) {
+            service.search(company, "test", List.of(query("But bi xanh")));
+            assertThat(capture.events("ADAPTIVE_QUERY")).isEmpty();
+        }
+    }
+
     private final UUID company = UUID.fromString("00000000-0000-0000-0000-000000000101");
     private final QueryNormalizer normalizer = new QueryNormalizer();
     private final MaterialSearchProperties properties = new MaterialSearchProperties();

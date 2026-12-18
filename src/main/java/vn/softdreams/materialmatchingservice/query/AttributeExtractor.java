@@ -23,10 +23,16 @@ public class AttributeExtractor {
     private static final Pattern DIAMETER_PATTERN = Pattern.compile("(?i)\\b(?:d|phi)\\s*(\\d+(?:[.,]\\d+)?)\\b");
     private static final Pattern COLOR_COUNT_PATTERN = Pattern.compile("(?i)\\b(\\d{1,3})\\s*mau\\b");
     private static final Pattern PIECE_COUNT_PATTERN = Pattern.compile("(?i)\\b(\\d{1,5})\\s*(?:cai|chiec|pcs?|c)\\b");
-    private static final Pattern MODEL_CODE_PATTERN = Pattern.compile("(?i)\\b(?:[a-z]{1,8}\\d{2,}(?:-[a-z0-9]+)*|[a-z]{1,8}(?:-[a-z0-9]+)+)\\b");
-    private static final Pattern LABELED_MODEL_PATTERN = Pattern.compile("(?i)\\b(?:ma|model|sku)\\s*[:#-]?\\s*([a-z0-9]+(?:-[a-z0-9]+)*)\\b");
-    private static final Pattern LEADING_MODEL_PATTERN = Pattern.compile("(?i)^([a-z0-9]+(?:-[a-z0-9]+)*)\\b");
+    private static final Pattern MODEL_CODE_PATTERN = Pattern.compile(
+        "(?i)(?<![a-z0-9])(?=[a-z0-9./-]*[a-z])(?=[a-z0-9./-]*\\d)[a-z0-9]+(?:[./-][a-z0-9]+)*(?![a-z0-9])");
+    private static final Pattern LABELED_MODEL_PATTERN = Pattern.compile(
+        "(?i)\\b(?:ma|model|sku)\\s*[:#-]?\\s*([a-z0-9]+(?:[./-][a-z0-9]+)*)\\b");
+    private static final Pattern LEADING_MODEL_PATTERN = Pattern.compile(
+        "(?i)^([a-z0-9]+(?:[./-][a-z0-9]+)*)\\b");
     private static final Map<String, String> COLORS = colors();
+    private static final Pattern DIMENSIONS = Pattern.compile(
+        "(?i)(?<![a-z0-9])(\\d+(?:[.,]\\d+)?(?:\\s*x\\s*\\d+(?:[.,]\\d+)?){1,3})(?:\\s*(mm|cm))?(?![a-z0-9])");
+    private static final Pattern TYRE_SIZE = Pattern.compile("(?<![a-z0-9])(\\d{2,3}/\\d{2,3}-\\d{1,2})(?![a-z0-9])");
 
     public MaterialAttributes extract(String text) {
         MaterialAttributes attributes = new MaterialAttributes();
@@ -40,24 +46,50 @@ public class AttributeExtractor {
         extractFamilies(attributes, normalized);
         extractFeatures(attributes, normalized);
         extractModelCodes(attributes, normalized);
+        extractSpecifications(attributes, normalized);
         return attributes;
+    }
+
+    /** Lightweight identity lookup used when ordering a candidate pool. */
+    public java.util.Set<String> modelCodes(String text) {
+        MaterialAttributes attributes = new MaterialAttributes();
+        if (text != null && !text.trim().isEmpty()) { extractModelCodes(attributes, normalize(text)); }
+        return attributes.getModelCodes();
+    }
+
+    private void extractSpecifications(MaterialAttributes attributes, String text) {
+        Matcher tyre = TYRE_SIZE.matcher(text);
+        while (tyre.find()) { attributes.addSpecification("tyre", tyre.group(1)); }
+        Matcher dimensions = DIMENSIONS.matcher(text);
+        while (dimensions.find()) {
+            String[] pieces = dimensions.group(1).split("\\s*x\\s*");
+            String unit = dimensions.group(2);
+            BigDecimal scale = "cm".equalsIgnoreCase(unit) ? BigDecimal.TEN : BigDecimal.ONE;
+            String value = Arrays.stream(pieces).map(v -> decimal(v).multiply(scale).stripTrailingZeros().toPlainString())
+                .collect(java.util.stream.Collectors.joining("x"));
+            attributes.addSpecification("dimensions:" + (unit == null ? "unspecified" : "mm") + ":" + pieces.length, value);
+        }
     }
 
     private void extractModelCodes(MaterialAttributes attributes, String text) {
         Matcher labeled = LABELED_MODEL_PATTERN.matcher(text);
-        while (labeled.find()) { addModelCode(attributes, labeled.group(1)); }
+        while (labeled.find()) { addModelCode(attributes, labeled.group(1), true); }
         Matcher leading = LEADING_MODEL_PATTERN.matcher(text);
-        if (leading.find()) { addModelCode(attributes, leading.group(1)); }
+        if (leading.find()) { addModelCode(attributes, leading.group(1), true); }
         Matcher codes = MODEL_CODE_PATTERN.matcher(text);
         while (codes.find()) {
-            addModelCode(attributes, codes.group());
+            addModelCode(attributes, codes.group(), false);
         }
     }
 
-    private static void addModelCode(MaterialAttributes attributes, String code) {
+    private static void addModelCode(MaterialAttributes attributes, String code, boolean explicitPosition) {
         if (code == null) { return; }
         String value = code.toLowerCase(Locale.ROOT);
-        boolean plausible = value.length() >= 3 && (value.matches(".*\\d.*") || value.contains("-"));
+        if (value.matches("\\d+(?:[.,]\\d+)?(?:kg|g|mg|mcg|ml|l|mm|cm|m|pcs?|c|gsm|pr|v|w|ah|mah)") ||
+            value.matches("(?:h|v|c|b|ch|t)/\\d+(?:v|g|chai|vien)?") ||
+            value.matches("\\d+(?:x\\d+)+(?:mm|cm|m)?")) { return; }
+        boolean plausible = value.length() >= 3 && value.matches(".*[a-z].*") && value.matches(".*\\d.*") ||
+            explicitPosition && value.matches("\\d{4,}");
         if (plausible && !value.matches("d\\d+") && !value.matches("phi-?\\d+")) {
             attributes.addModelCode(value);
         }
@@ -104,6 +136,7 @@ public class AttributeExtractor {
         if (specificBlue) { attributes.addColor("xanh_duong"); }
         if (specificGreen) { attributes.addColor("xanh_la"); }
         for (Map.Entry<String, String> color : COLORS.entrySet()) {
+            if (color.getKey().equals("bac") && containsPhrase(text, "bac dan")) { continue; }
             if ((color.getKey().equals("xanh") && (specificBlue || specificGreen)) ||
                 color.getKey().equals("xanh duong") || color.getKey().equals("xanh la") ||
                 color.getKey().equals("lam") || color.getKey().equals("luc")) { continue; }
@@ -121,7 +154,7 @@ public class AttributeExtractor {
         if (matches(text, "(?:but|viet)\\s+sap")) { attributes.addProductFamily(MaterialAttributes.ProductFamily.CRAYON); }
         if (matches(text, "(?:but|viet)\\s+(?:long|da quang|highlight)")) { attributes.addProductFamily(MaterialAttributes.ProductFamily.MARKER); }
         if (matches(text, "(?:tay|gom)(?:\\s+but)?")) { attributes.addProductFamily(MaterialAttributes.ProductFamily.ERASER); }
-        if (matches(text, "(?:vo|so)(?:\\s+lo xo)?")) { attributes.addProductFamily(MaterialAttributes.ProductFamily.NOTEBOOK); }
+        if (!matches(text, "vo\\s+xe") && matches(text, "(?:vo|so)(?:\\s+lo xo)?")) { attributes.addProductFamily(MaterialAttributes.ProductFamily.NOTEBOOK); }
         if (matches(text, "giay\\s+(?:note|ghi chu)")) { attributes.addProductFamily(MaterialAttributes.ProductFamily.NOTE_PAPER); }
         if (matches(text, "(?:keo dan|ho kho)")) { attributes.addProductFamily(MaterialAttributes.ProductFamily.GLUE); }
         if (matches(text, "(?:bam kim|dap ghim)")) { attributes.addProductFamily(MaterialAttributes.ProductFamily.STAPLER); }
@@ -131,6 +164,11 @@ public class AttributeExtractor {
         if (matches(text, "(?:ghim giay|kep giay)")) { attributes.addProductFamily(MaterialAttributes.ProductFamily.CLIP); }
         if (matches(text, "thuoc\\s+(?:thang|ke)")) { attributes.addProductFamily(MaterialAttributes.ProductFamily.RULER); }
         if (matches(text, "luoi dao")) { attributes.addProductFamily(MaterialAttributes.ProductFamily.BLADE); }
+        if (matches(text, "bugi")) { attributes.addProductFamily(MaterialAttributes.ProductFamily.SPARK_PLUG); }
+        if (matches(text, "(?:vong bi|bac dan)")) { attributes.addProductFamily(MaterialAttributes.ProductFamily.BEARING); }
+        if (matches(text, "(?:ac quy|binh dien)")) { attributes.addProductFamily(MaterialAttributes.ProductFamily.BATTERY); }
+        if (matches(text, "(?:lop|vo xe)")) { attributes.addProductFamily(MaterialAttributes.ProductFamily.TYRE); }
+        if (matches(text, "(?:bo thang|ma phanh)")) { attributes.addProductFamily(MaterialAttributes.ProductFamily.BRAKE_PAD); }
     }
 
     private void extractFeatures(MaterialAttributes attributes, String text) {
@@ -145,7 +183,11 @@ public class AttributeExtractor {
     private static String first(String text, Pattern pattern) { Matcher matcher = pattern.matcher(text); return matcher.find() ? matcher.group() : ""; }
     private static BigDecimal decimal(String value) { return new BigDecimal(value.replace(',', '.')).setScale(6, RoundingMode.HALF_UP).stripTrailingZeros(); }
     private static String normalize(String value) {
-        String decomposed = Normalizer.normalize(value.toLowerCase(Locale.ROOT).replace('đ', 'd'), Normalizer.Form.NFD);
+        // Split an ASCII item code from an attached Vietnamese word before accents are lost.
+        // Do not trim ASCII technical suffixes such as -WIFI or -ULTRA by their length.
+        String separated = Normalizer.normalize(value, Normalizer.Form.NFC)
+            .replaceAll("(?i)([a-z0-9]+)-(?=[\\p{L}]*[\\p{L}&&[^\\p{ASCII}]])", "$1 ");
+        String decomposed = Normalizer.normalize(separated.toLowerCase(Locale.ROOT).replace('đ', 'd').replace('×', 'x'), Normalizer.Form.NFD);
         return decomposed.replaceAll("\\p{M}+", "").replaceAll("[^a-z0-9.,/-]+", " ").replaceAll("\\s+", " ").trim();
     }
     private static Map<String, String> colors() {

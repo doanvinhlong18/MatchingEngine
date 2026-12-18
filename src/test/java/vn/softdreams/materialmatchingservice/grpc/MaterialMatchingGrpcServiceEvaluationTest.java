@@ -52,6 +52,31 @@ import vn.softdreams.materialmatchingservice.search.evaluation.OnlineEvaluationS
 import vn.softdreams.materialmatchingservice.search.evaluation.OnlineEvaluationVariant;
 
 class MaterialMatchingGrpcServiceEvaluationTest {
+    @Test
+    void historyRecordsActualLegacyFallbackResultAndDuplicatePositions() throws Exception {
+        properties.getAdaptive().setHistoryLogEnabled(true);
+        properties.setMode(MaterialSearchProperties.Mode.ADAPTIVE);
+        AdaptiveMaterialSearchService adaptive = mock(AdaptiveMaterialSearchService.class);
+        when(adaptive.search(any(), anyString(), anyList())).thenReturn(List.of(new AdaptiveQueryResult(
+            AdaptiveQueryResult.Decision.NO_CANDIDATES, Collections.emptyList(), "no_candidates", "gate", Collections.emptyMap(), null)));
+        ReflectionTestUtils.setField(service, "adaptiveSearchService", adaptive);
+        when(evaluation.assign(any(), any(), any())).thenReturn(OnlineEvaluationAssignment.ineligible());
+        StreamObserver<MatchResponse> observer = mock(StreamObserver.class);
+        try (vn.softdreams.materialmatchingservice.search.HistoryLogCapture capture =
+                 new vn.softdreams.materialmatchingservice.search.HistoryLogCapture()) {
+            service.match(MatchRequest.newBuilder().setCompanyId(COMPANY.toString()).setUserId("test")
+                .addDescriptions("but bi").addDescriptions("but bi").build(), observer);
+            List<com.fasterxml.jackson.databind.JsonNode> rows = capture.events("GRPC_RESULT");
+            assertThat(rows).hasSize(1);
+            assertThat(rows.get(0).path("occurrences").asInt()).isEqualTo(2);
+            assertThat(rows.get(0).path("inputPositions").toString()).isEqualTo("[0,1]");
+            assertThat(rows.get(0).path("usedLegacy").asBoolean()).isTrue();
+            assertThat(rows.get(0).path("fallbackReason").asText()).isEqualTo("no_candidates");
+            assertThat(rows.get(0).path("status").asText()).isEqualTo("SUGGESTED");
+            verify(observer).onCompleted();
+        }
+    }
+
     private static final UUID COMPANY = UUID.fromString("00000000-0000-0000-0000-000000000101");
     private static final UUID MATERIAL = UUID.fromString("00000000-0000-0000-0000-000000000201");
 

@@ -46,6 +46,11 @@ class AdaptiveConfigurationTest {
                 assertThat(bound.getJointMatcher().isEnabled()).isTrue();
                 assertThat(bound.getReranker().isEnabled()).isFalse();
                 assertThat(bound.getAdaptive().getGatePolicyFile()).isEmpty();
+                assertThat(bound.getAdaptive().isHistoryLogEnabled()).isFalse();
+                assertThat(bound.getAdaptive().isModelCodeRetrievalEnabled()).isFalse();
+                assertThat(bound.getAdaptive().isRequireRetrievalEvidence()).isFalse();
+                assertThat(bound.getAdaptive().isRejectUnsafeModelFallback()).isFalse();
+                assertThat(bound.getJointMatcher().getRequestTimeout()).isEqualTo(java.time.Duration.ofSeconds(10));
             });
     }
     @Test void missingAdaptiveDependencyFailsAtStartup() {
@@ -62,13 +67,18 @@ class AdaptiveConfigurationTest {
                 MaterialSearchProperties bound = context.getBean(MaterialSearchProperties.class);
                 assertThat(bound.getMode()).isEqualTo(MaterialSearchProperties.Mode.ADAPTIVE);
                 assertThat(bound.getEmbedding().getProvider()).isEqualTo("local-onnx");
+                assertThat(bound.getAdaptive().isHistoryLogEnabled()).isTrue();
+                assertThat(bound.getAdaptive().isModelCodeRetrievalEnabled()).isTrue();
+                assertThat(bound.getAdaptive().isRequireRetrievalEvidence()).isTrue();
+                assertThat(bound.getAdaptive().isRejectUnsafeModelFallback()).isTrue();
                 assertThat(bound.getAdaptive().getGatePolicyFile())
                     .isEqualTo("classpath:config/adaptive/gate-entropy-synthetic-dev.v2.json");
                 assertThat(bound.getJointMatcher().getConcurrency()).isEqualTo(4);
                 assertThat(bound.getJointMatcher().getBatchSize()).isEqualTo(5);
+                assertThat(bound.getJointMatcher().getRequestTimeout()).isEqualTo(java.time.Duration.ofSeconds(30));
                 assertThat(bound.getReranker().isEnabled()).isFalse();
                 assertThat(context.getBean(ConfidenceGate.class).getPolicyVersion())
-                    .isEqualTo("dev-entropy-a001cd310d4f.v2");
+                    .isEqualTo("dev-entropy-a001cd310d4f.v2+identity-guard.v2");
             });
     }
     @Test void frozenEntropyPolicyLoadsInAdaptiveConfiguration() {

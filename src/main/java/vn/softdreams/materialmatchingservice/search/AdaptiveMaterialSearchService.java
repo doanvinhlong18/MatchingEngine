@@ -102,6 +102,21 @@ public class AdaptiveMaterialSearchService {
             pool.sort(Comparator.comparingDouble(HybridMaterialCandidate::getScore).reversed()
                 .thenComparing(Comparator.comparingDouble(HybridMaterialCandidate::getLexicalTieBreak).reversed())
                 .thenComparing(value -> value.getDocument().getMaterialGoodsId()));
+            if (properties.getAdaptive().isModelCodeRetrievalEnabled()) {
+                QueryFeatures query = searchable.get(i);
+                Map<String, Boolean> identityMatches = new HashMap<>();
+                for (HybridMaterialCandidate candidate : pool) {
+                    String id = candidate.getDocument().getMaterialGoodsId();
+                    identityMatches.put(id, !validation.get(id).isHardRejected() &&
+                        ProductIdentityEvidence.modelMatches(query, candidate.getDocument()));
+                }
+                pool.sort(Comparator.comparingInt((HybridMaterialCandidate candidate) -> {
+                    String id = candidate.getDocument().getMaterialGoodsId();
+                    if (candidate.isExact() && !validation.get(id).isHardRejected()) { return 2; }
+                    if (!validation.get(id).isHardRejected() && ProductIdentityEvidence.fullNameMatches(query, candidate.getDocument())) { return 2; }
+                    return identityMatches.get(id) ? 1 : 0;
+                }).reversed());
+            }
             pools.add(pool); validations.add(validation);
             if (!pool.isEmpty() && ConfidenceGate.isLiteralExact(searchable.get(i), pool.get(0)) &&
                 !validation.get(pool.get(0).getDocument().getMaterialGoodsId()).isHardRejected()) {
@@ -123,6 +138,7 @@ public class AdaptiveMaterialSearchService {
         List<Integer> hardIndexes = new ArrayList<>();
         List<ConfidenceGate.GateDecision> decisions = new ArrayList<>();
         for (int i = 0; i < searchable.size(); i++) {
+            final int queryIndex = i;
             List<HybridMaterialCandidate> pool = pools.get(i);
             AttributeValidationResult attributes = pool.isEmpty() ? new AttributeValidationResult() :
                 validations.get(i).get(pool.get(0).getDocument().getMaterialGoodsId());
@@ -134,8 +150,12 @@ public class AdaptiveMaterialSearchService {
                 results.set(index, result(NO_CANDIDATES, shortlist, "no_candidates", decision.getFeatures(), null));
             } else if (decision.isEasy()) {
                 results.set(index, result(BASELINE_SELECTED, shortlist, decision.getReason(), decision.getFeatures(), null));
+            } else if (properties.getAdaptive().isRequireRetrievalEvidence() &&
+                shortlist.stream().allMatch(candidate -> validations.get(queryIndex).get(candidate.getDocument().getMaterialGoodsId()).isHardRejected())) {
+                results.set(index, result(MODEL_REVIEW, shortlist, "all_candidates_attribute_conflict", decision.getFeatures(), null));
             } else if (shortlist.size() < 5) {
-                results.set(index, result(attributes.isHardRejected() ? MODEL_REVIEW : INSUFFICIENT_CANDIDATES,
+                results.set(index, result(attributes.isHardRejected() || properties.getAdaptive().isRejectUnsafeModelFallback()
+                    ? MODEL_REVIEW : INSUFFICIENT_CANDIDATES,
                     shortlist, "insufficient_candidates", decision.getFeatures(), null));
             } else {
                 List<MaterialSearchDocument> documents = new ArrayList<>();
@@ -166,7 +186,8 @@ public class AdaptiveMaterialSearchService {
             AdaptiveQueryResult output;
             if (!outcome.isSuccess()) {
                 boolean conflict = validations.get(i).get(shortlist.get(0).getDocument().getMaterialGoodsId()).isHardRejected();
-                output = result(conflict ? MODEL_REVIEW : MODEL_UNAVAILABLE, shortlist, outcome.getFailureReason(), trace, null);
+                output = result(conflict || properties.getAdaptive().isRejectUnsafeModelFallback()
+                    ? MODEL_REVIEW : MODEL_UNAVAILABLE, shortlist, outcome.getFailureReason(), trace, null);
             } else if (outcome.isNone()) {
                 output = result(MODEL_NONE, shortlist, "model_none", trace, outcome.getProbabilities().get(5));
             } else {
@@ -191,7 +212,18 @@ public class AdaptiveMaterialSearchService {
             }
             results.set(indexes.get(i), output.withBaselineMaterialId(shortlist.get(0).getDocument().getMaterialGoodsId()).withJointOutcome(outcome));
         }
-        for (int i = 0; i < results.size(); i++) { record(results.get(i), i); }
+        for (int i = 0; i < results.size(); i++) {
+            record(results.get(i), i);
+            if (properties.getAdaptive().isHistoryLogEnabled()) {
+                try {
+                    int searchableIndex = indexes.indexOf(i);
+                    historyRecord(companyId, routingKey, i, results.get(i), searchableIndex, searchable,
+                        retrieved, pools, validations, decisions, hardIndexes);
+                } catch (RuntimeException error) {
+                    meters.counter("material_matching.adaptive.history_trace_error").increment();
+                }
+            }
+        }
         meters.timer("material_matching.adaptive.search.latency").record(System.nanoTime() - started, TimeUnit.NANOSECONDS);
         latencyLog.info("stage=adaptive count={} hardCount={} gateMs={} jointMs={} totalMs={}", features.size(), requests.size(),
             TimeUnit.NANOSECONDS.toMillis(jointStarted - gateStarted),
@@ -232,5 +264,165 @@ public class AdaptiveMaterialSearchService {
         }
         try { traceLog.info("{}", mapper.writer().without(SerializationFeature.INDENT_OUTPUT).writeValueAsString(event)); }
         catch (JsonProcessingException error) { meters.counter("material_matching.adaptive.trace_error").increment(); }
+    }
+
+    /**
+     * Opt-in thesis history. This deliberately keeps the complete baseline evidence separate from
+     * the latency trace so a later baseline change can be compared with the exact input shortlist.
+     */
+    private void historyRecord(UUID companyId, String routingKey, int originalIndex, AdaptiveQueryResult result,
+        int searchableIndex, List<QueryFeatures> searchable, List<HybridBaselineResult> retrieved,
+        List<List<HybridMaterialCandidate>> pools, List<Map<String, AttributeValidationResult>> validations,
+        List<ConfidenceGate.GateDecision> decisions, List<Integer> hardIndexes) {
+        Map<String, Object> event = new LinkedHashMap<>();
+        event.put("companyId", companyId == null ? null : companyId.toString());
+        event.put("routingKey", routingKey);
+        event.put("queryIndex", originalIndex);
+        event.put("queryId", "q" + originalIndex);
+        event.put("queryIndexScope", "deduplicated_query");
+        event.put("configuredPhysicalIndex", properties.getPhysicalIndex());
+        event.put("readAlias", properties.getReadAlias());
+        event.put("gatePolicyVersion", gate.getPolicyVersion());
+        event.put("decision", result == null ? null : result.getDecision());
+        event.put("reason", result == null ? null : result.getReason());
+        event.put("fallback", result != null && result.isFallback());
+        event.put("needsLegacyFallback", result != null && result.needsLegacyFallback());
+        if (searchableIndex >= 0 && searchableIndex < searchable.size()) {
+            QueryFeatures query = searchable.get(searchableIndex);
+            event.put("query", querySnapshot(query));
+            event.put("sourceId", retrieved.get(searchableIndex).getSourceId());
+            List<HybridMaterialCandidate> pool = pools.get(searchableIndex);
+            event.put("baselineCandidateCount", pool.size());
+            List<HybridMaterialCandidate> rrf = retrieved.get(searchableIndex).getCandidates();
+            event.put("rrfTop20BeforeAttributes", candidateSnapshots(rrf.subList(0, Math.min(20, rrf.size())),
+                Collections.emptyMap()));
+            event.put("baselineTop20", candidateSnapshots(pool.subList(0, Math.min(20, pool.size())),
+                validations.get(searchableIndex)));
+            event.put("shortlistTop5", candidateSnapshots(pool.subList(0, Math.min(5, pool.size())),
+                validations.get(searchableIndex)));
+            event.put("retrieval", retrievalSnapshot(retrieved.get(searchableIndex).getBranches()));
+            ConfidenceGate.GateDecision gateDecision = decisions.get(searchableIndex);
+            Map<String, Object> gateSnapshot = new LinkedHashMap<>();
+            gateSnapshot.put("easy", gateDecision.isEasy());
+            gateSnapshot.put("reason", gateDecision.getReason());
+            gateSnapshot.put("features", gateDecision.getFeatures());
+            gateSnapshot.put("mmbertRequested", hardIndexes.contains(searchableIndex));
+            event.put("gate", gateSnapshot);
+        } else {
+            event.put("query", null);
+            event.put("baselineCandidateCount", 0);
+            event.put("baselineTop20", Collections.emptyList());
+            event.put("shortlistTop5", Collections.emptyList());
+            event.put("retrieval", Collections.emptyMap());
+            event.put("gate", Collections.emptyMap());
+        }
+        Map<String, Object> outcome = new LinkedHashMap<>();
+        outcome.put("modelId", properties.getJointMatcher().getModelId());
+        outcome.put("checkpointSha256", properties.getJointMatcher().getCheckpointSha256());
+        outcome.put("requested", searchableIndex >= 0 && hardIndexes.contains(searchableIndex));
+        outcome.put("baselineMaterialId", result == null ? null : result.getBaselineMaterialId());
+        outcome.put("noneProbability", result == null ? null : result.getNoneProbability());
+        outcome.put("adaptiveOutputRanking", result == null ? Collections.emptyList() :
+            candidateSnapshots(result.getCandidates(), Collections.emptyMap()));
+        if (result != null && result.getJointOutcome() != null) {
+            JointMatchOutcome joint = result.getJointOutcome();
+            outcome.put("failure", joint.getFailureReason());
+            outcome.put("completed", joint.isSuccess());
+            outcome.put("rawDecision", !joint.isSuccess() ? null : joint.isNone() ? "NONE" : "SELECT");
+            outcome.put("selectedIndex", joint.isSuccess() && !joint.isNone() ? joint.getSelectedIndex() : null);
+            outcome.put("selectedIndexBase", 0);
+            outcome.put("selectedMaterialId", joint.isSuccess() && !joint.isNone()
+                ? pools.get(searchableIndex).get(joint.getSelectedIndex()).getDocument().getMaterialGoodsId() : null);
+            outcome.put("logits", joint.getLogits());
+            outcome.put("probabilities", joint.getProbabilities());
+        }
+        event.put("model", outcome);
+        MatchingHistoryLog.write("ADAPTIVE_QUERY", event);
+    }
+
+    private Map<String, Object> querySnapshot(QueryFeatures query) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("originalText", query.getOriginalText());
+        result.put("semanticText", query.getSemanticText());
+        result.put("lexicalKey", query.getLexicalKey());
+        result.put("retrievalText", query.getRetrievalText());
+        result.put("tokens", query.getTokens());
+        result.put("attributes", attributeSnapshot(query.getAttributes()));
+        return result;
+    }
+
+    private Map<String, Object> attributeSnapshot(vn.softdreams.materialmatchingservice.query.MaterialAttributes attributes) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("modelCodes", attributes.getModelCodes());
+        result.put("colors", attributes.getColors());
+        result.put("colorCounts", attributes.getColorCounts());
+        result.put("pieceCounts", attributes.getPieceCounts());
+        result.put("productFamilies", attributes.getProductFamilies());
+        result.put("features", attributes.getFeatures());
+        result.put("specifications", attributes.getSpecifications());
+        result.put("colorWildcard", attributes.isColorWildcard());
+        Map<String, Object> measurements = new LinkedHashMap<>();
+        for (vn.softdreams.materialmatchingservice.query.MaterialAttributes.MeasurementKind kind :
+            vn.softdreams.materialmatchingservice.query.MaterialAttributes.MeasurementKind.values()) {
+            if (!attributes.getMeasurements(kind).isEmpty()) { measurements.put(kind.name(), attributes.getMeasurements(kind)); }
+        }
+        result.put("measurements", measurements);
+        return result;
+    }
+
+    private List<Map<String, Object>> candidateSnapshots(List<HybridMaterialCandidate> candidates,
+        Map<String, AttributeValidationResult> validations) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (int i = 0; i < candidates.size(); i++) {
+            HybridMaterialCandidate candidate = candidates.get(i);
+            MaterialSearchDocument document = candidate.getDocument();
+            AttributeValidationResult validation = validations.get(document.getMaterialGoodsId());
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("rank", i + 1);
+            row.put("materialGoodsId", document.getMaterialGoodsId());
+            row.put("materialGoodsCode", document.getMaterialGoodsCode());
+            row.put("materialGoodsName", document.getMaterialGoodsName());
+            row.put("sourceId", document.getSourceId());
+            row.put("companyId", document.getCompanyId());
+            row.put("embeddingModelId", document.getEmbeddingModelId());
+            row.put("unit", PythonJointMatcherClient.mainUnit(document));
+            row.put("score", candidate.getScore());
+            row.put("exact", candidate.isExact());
+            row.put("rrfScore", candidate.getRrfScore());
+            row.put("attributePenalty", candidate.getAttributePenalty());
+            row.put("lexicalScore", candidate.getLexicalScore());
+            row.put("semanticScore", candidate.getSemanticScore());
+            row.put("rerankerScore", candidate.getRerankerScore());
+            if (validation != null) {
+                row.put("hardConflicts", validation.getHardConflicts());
+                row.put("softConflicts", validation.getSoftConflicts());
+            }
+            result.add(row);
+        }
+        return result;
+    }
+
+    private Map<String, Object> retrievalSnapshot(HybridSearchBranches branches) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("semanticAvailable", branches.isSemanticAvailable());
+        result.put("lexicalCandidateCount", branches.getLexical().size());
+        result.put("semanticCandidateCount", branches.getSemantic().size());
+        result.put("lexicalTop20", hitSnapshots(branches.getLexical()));
+        result.put("semanticTop20", hitSnapshots(branches.getSemantic()));
+        return result;
+    }
+
+    private List<Map<String, Object>> hitSnapshots(List<MaterialSearchHit> hits) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (MaterialSearchHit hit : hits.subList(0, Math.min(20, hits.size()))) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("rank", hit.getRank());
+            row.put("score", hit.getScore());
+            row.put("materialGoodsId", hit.getDocument().getMaterialGoodsId());
+            row.put("materialGoodsCode", hit.getDocument().getMaterialGoodsCode());
+            row.put("materialGoodsName", hit.getDocument().getMaterialGoodsName());
+            result.add(row);
+        }
+        return result;
     }
 }

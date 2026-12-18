@@ -8,6 +8,17 @@ import vn.softdreams.materialmatchingservice.query.AttributeExtractor;
 import vn.softdreams.materialmatchingservice.query.QueryFeatures;
 
 class MaterialAttributeValidatorTest {
+    @Test
+    void rejectsKnownModelAndTyreSizeContradictionsWithoutGuessingMissingValues() {
+        assertThat(validator.validate(query("Bugi CPR6EA-9"), document("Bugi CPR8EA")).getHardConflicts()).contains("model_code");
+        assertThat(validator.validate(query("Lốp 80/90-14"), document("Lốp 90/90-14")).getHardConflicts())
+            .contains("specification_tyre");
+        assertThat(validator.validate(query("Phớt 21x37x7"), document("Phớt 21x37x8")).isHardRejected()).isTrue();
+        assertThat(validator.validate(query("Phớt 21x37x7"), document("Phớt")).isHardRejected()).isFalse();
+        assertThat(validator.validate(query("Hộp 2x10"), document("Hộp 10x2")).isHardRejected()).isFalse();
+        assertThat(validator.validate(query("Vòng bi NTN"), document("Bút bi gel E129")).getHardConflicts()).contains("product_family");
+    }
+
     private final AttributeExtractor extractor = new AttributeExtractor();
     private final MaterialSearchProperties properties = new MaterialSearchProperties();
     private final MaterialAttributeValidator validator = new MaterialAttributeValidator(extractor, properties);

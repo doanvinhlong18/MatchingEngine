@@ -20,6 +20,42 @@ import org.mockito.ArgumentCaptor;
 
 class ElasticsearchMaterialStoreTest {
     @Test
+    void thesisModelCodesReceiveLiteralClausesWithoutRemovingTenantFilters() throws Exception {
+        MaterialSearchProperties properties = new MaterialSearchProperties();
+        properties.getAdaptive().setModelCodeRetrievalEnabled(true);
+        JsonNode should = lexicalShould(properties, new MaterialSearchQuery("BUGI NGK CPR6EA 9", "bugi ngk cpr6ea 9",
+            "bugi ngk cpr6ea 9", "bugi ngk", java.util.List.of("CPR6EA-9"), null));
+        assertThat(should.toString()).contains("CPR6EA-9", "CPR6EA 9");
+        boolean found = false;
+        for (JsonNode clause : should) {
+            if ("CPR6EA-9".equals(clause.path("match_phrase").path("materialGoodsName").path("query").asText())) {
+                found = true;
+                assertThat(clause.path("match_phrase").path("materialGoodsName").has("fuzziness")).isFalse();
+            }
+        }
+        assertThat(found).isTrue();
+    }
+
+    @Test
+    void companySnapshotCountKeepsAllTenantFilters() throws Exception {
+        RestClient client = mock(RestClient.class);
+        Response response = mock(Response.class);
+        when(response.getEntity()).thenReturn(new NStringEntity("{\"count\":1309}", ContentType.APPLICATION_JSON));
+        when(client.performRequest(any(Request.class))).thenReturn(response);
+        ObjectMapper mapper = new ObjectMapper();
+        ElasticsearchMaterialStore store = new ElasticsearchMaterialStore(
+            client, mapper, new MaterialSearchProperties(), new SimpleMeterRegistry());
+        assertThat(store.countActive("eb99-gr1", "tenant")).isEqualTo(1309L);
+        ArgumentCaptor<Request> request = ArgumentCaptor.forClass(Request.class);
+        verify(client).performRequest(request.capture());
+        JsonNode filters = mapper.readTree(EntityUtils.toByteArray(request.getValue().getEntity()))
+            .path("query").path("bool").path("filter");
+        assertThat(filters.size()).isEqualTo(3);
+        assertThat(filters.toString()).contains("\"sourceId\":{\"value\":\"eb99-gr1\"}",
+            "\"companyId\":{\"value\":\"tenant\"}", "\"isActive\":{\"value\":true}");
+    }
+
+    @Test
     void exactProofCountsEntireTenantAndRejectsDuplicateOrPartialResults() throws Exception {
         RestClient client = mock(RestClient.class); Response response = mock(Response.class);
         when(response.getEntity()).thenReturn(new NStringEntity("{\"responses\":[" +

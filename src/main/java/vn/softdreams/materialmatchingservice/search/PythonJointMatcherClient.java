@@ -35,9 +35,11 @@ public class PythonJointMatcherClient implements JointMatcherClient {
     private final URI endpoint;
     private final Semaphore permits;
     private final RerankerCircuitBreaker circuit;
+    private final boolean historyEnabled;
 
     public PythonJointMatcherClient(MaterialSearchProperties search, ObjectMapper mapper, MeterRegistry meters) {
         this.properties = search.getJointMatcher(); this.mapper = mapper; this.meters = meters;
+        this.historyEnabled = search.getAdaptive().isHistoryLogEnabled();
         if (properties.getConcurrency() < 1 || properties.getBatchSize() < 1 || properties.getBatchSize() > 32 ||
             properties.getRequestTimeout().isNegative() || properties.getRequestTimeout().isZero() ||
             properties.getQueueTimeout().isNegative()) { throw new IllegalArgumentException("Invalid joint matcher limits"); }
@@ -73,13 +75,25 @@ public class PythonJointMatcherClient implements JointMatcherClient {
                 try {
                     long httpStarted = System.nanoTime();
                     MatchingTrace.event("joint_http_attempt", Map.of("groups", chunk.size()));
+                    Map<String, Object> input = payload(chunk);
+                    if (historyEnabled) {
+                        MatchingHistoryLog.write("MMBERT_HTTP_ATTEMPT", Map.of("chunkIndex", offset / properties.getBatchSize(),
+                            "remainingMs", Math.max(0, TimeUnit.NANOSECONDS.toMillis(remaining)), "payload", input,
+                            "modelId", properties.getModelId(), "checkpointSha256", properties.getCheckpointSha256()));
+                    }
                     HttpRequest.Builder builder = HttpRequest.newBuilder(endpoint).timeout(Duration.ofNanos(remaining))
                         .header("Content-Type", "application/json")
                         .header("X-Request-Timeout-Ms", Long.toString(Math.max(1, TimeUnit.NANOSECONDS.toMillis(remaining))))
-                        .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(payload(chunk))));
+                        .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(input)));
                     String token = properties.getAuthorizationToken();
                     if (token != null && !token.isEmpty()) { builder.header("Authorization", token.startsWith("Bearer ") ? token : "Bearer " + token); }
                     HttpResponse<String> response = http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+                    if (historyEnabled) {
+                        MatchingHistoryLog.write("MMBERT_HTTP_RESPONSE", Map.of("chunkIndex", offset / properties.getBatchSize(),
+                            "status", response.statusCode(), "queryIds", chunk.stream().map(JointMatchRequest::getQueryId)
+                                .collect(java.util.stream.Collectors.toList()),
+                            "httpMs", (System.nanoTime() - httpStarted) / 1e6));
+                    }
                     MatchingTrace.event("joint_http", Map.of("ms", (System.nanoTime() - httpStarted) / 1e6,
                         "groups", chunk.size(), "status", response.statusCode()));
                     latencyLog.info("stage=joint_http groups={} status={} httpMs={}", chunk.size(), response.statusCode(),

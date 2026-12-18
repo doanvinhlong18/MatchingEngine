@@ -11,6 +11,50 @@ import org.junit.jupiter.api.io.TempDir;
 import vn.softdreams.materialmatchingservice.query.QueryFeatures;
 
 class ConfidenceGateTest {
+    @Test
+    void sharedVehicleModelCannotSubstituteForTheProductType() throws Exception {
+        properties.getAdaptive().setRequireRetrievalEvidence(true);
+        ConfidenceGate gate = calibratedGate(0.1, 0.5);
+        String text = "Mobin sườn Honda C100";
+        QueryFeatures query = new QueryFeatures(text, text, text, text, List.of("mobin", "suon", "honda", "c100"),
+            new vn.softdreams.materialmatchingservice.query.AttributeExtractor().extract(text));
+        List<HybridMaterialCandidate> candidates = new ArrayList<>(ranked());
+        candidates.set(0, new HybridMaterialCandidate(document("a", "Sơ cấp + thứ cấp C100"), 0.99, false, 0.95));
+        ConfidenceGate.GateDecision result = gate.evaluate(query, candidates, branches(true), false, new AttributeValidationResult());
+        assertThat(result.getFeatures().get("modelCodeAgreement")).isEqualTo(true);
+        assertThat(result.getFeatures().get("nameAnchorMatch")).isEqualTo(false);
+        assertThat(result.isEasy()).isFalse();
+    }
+
+    @Test
+    void guardedEntropyRequiresIdentityAndBranchAgreement() throws Exception {
+        properties.getAdaptive().setRequireRetrievalEvidence(true);
+        ConfidenceGate gate = calibratedGate(0.1, 0.5);
+        assertThat(gate.evaluate(query(), ranked(), new HybridSearchBranches(List.of(), List.of(), true),
+            false, new AttributeValidationResult()).isEasy()).isFalse();
+        QueryFeatures battery = new QueryFeatures("Ắc quy GS GTZ6V", "ắc quy gs gtz6v", "AC QUY GS GTZ6V",
+            "ac quy gs gtz6v", List.of("ac", "quy", "gs", "gtz6v"), new vn.softdreams.materialmatchingservice.query.AttributeExtractor().extract("Ắc quy GS GTZ6V"));
+        ConfidenceGate.GateDecision wrongCategory = gate.evaluate(battery, ranked(), branches(true), false, new AttributeValidationResult());
+        assertThat(wrongCategory.isEasy()).isFalse();
+        assertThat(wrongCategory.getReason()).isEqualTo("retrieval_evidence_insufficient");
+        assertThat(gate.getPolicyVersion()).endsWith("+identity-guard.v2");
+        assertThat(gate.evaluate(query(), ranked(), branches(true), false, new AttributeValidationResult()).isEasy()).isTrue();
+    }
+
+    @Test
+    void guardedEntropyCannotAcceptAnotherSparkPlugModel() throws Exception {
+        properties.getAdaptive().setRequireRetrievalEvidence(true);
+        ConfidenceGate gate = calibratedGate(0.1, 0.5);
+        String text = "Bugi NGK CPR6EA-9";
+        QueryFeatures query = new QueryFeatures(text, text, text, text, List.of("bugi", "ngk", "cpr6ea-9"),
+            new vn.softdreams.materialmatchingservice.query.AttributeExtractor().extract(text));
+        List<HybridMaterialCandidate> candidates = new ArrayList<>(ranked());
+        candidates.set(0, new HybridMaterialCandidate(document("a", "Bugi NGK CPR8EA"), 0.99, false, 0.95));
+        assertThat(gate.evaluate(query, candidates, branches(true), false, new AttributeValidationResult()).isEasy()).isFalse();
+        candidates.set(0, new HybridMaterialCandidate(document("a", text), 0.99, false, 0.95));
+        assertThat(gate.evaluate(query, candidates, branches(true), false, new AttributeValidationResult()).isEasy()).isTrue();
+    }
+
     @TempDir Path directory;
     private final MaterialSearchProperties properties = new MaterialSearchProperties();
     private final ObjectMapper mapper = new ObjectMapper();

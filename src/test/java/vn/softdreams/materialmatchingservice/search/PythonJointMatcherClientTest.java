@@ -20,6 +20,25 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 class PythonJointMatcherClientTest {
+    @Test
+    void historyCapturesTheExactHttpPayloadAndCandidateOrder() throws Exception {
+        properties.getAdaptive().setHistoryLogEnabled(true);
+        AtomicReference<JsonNode> received = new AtomicReference<>();
+        start(exchange -> {
+            JsonNode body = mapper.readTree(exchange.getRequestBody()); received.set(body);
+            respond(exchange, Map.of("schema_version", "joint-match.v1", "results", List.of(row(body.path("groups").get(0), 5))));
+        });
+        try (HistoryLogCapture capture = new HistoryLogCapture()) {
+            assertThat(client().match(List.of(request("q3"))).get(0).isNone()).isTrue();
+            JsonNode attempt = capture.events("MMBERT_HTTP_ATTEMPT").get(0);
+            assertThat(attempt.path("payload")).isEqualTo(received.get());
+            assertThat(attempt.path("checkpointSha256").asText()).isEqualTo(properties.getJointMatcher().getCheckpointSha256());
+            JsonNode response = capture.events("MMBERT_HTTP_RESPONSE").get(0);
+            assertThat(response.path("status").asInt()).isEqualTo(200);
+            assertThat(response.path("queryIds").get(0).asText()).isEqualTo("q3");
+        }
+    }
+
     private final ObjectMapper mapper = new ObjectMapper();
     private final MaterialSearchProperties properties = new MaterialSearchProperties();
     private HttpServer server;

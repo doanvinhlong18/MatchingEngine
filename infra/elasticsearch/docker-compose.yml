@@ -41,7 +41,12 @@ services:
     environment:
       <<: *local-credentials
     volumes:
-      - ./scripts/setup-security.sh:/usr/local/bin/setup-security.sh:ro
+      - type: bind
+        source: ./scripts/setup-security.sh
+        target: /usr/local/bin/setup-security.sh
+        read_only: true
+        bind:
+          create_host_path: false
     entrypoint: ["bash", "/usr/local/bin/setup-security.sh"]
     depends_on:
       elasticsearch:

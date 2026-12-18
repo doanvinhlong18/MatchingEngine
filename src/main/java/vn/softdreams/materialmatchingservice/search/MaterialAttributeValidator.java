@@ -30,6 +30,13 @@ public class MaterialAttributeValidator {
         }
         hardIfDisjoint(result, "product_family", left.getProductFamilies(), right.getProductFamilies());
         hardIfDisjoint(result, "color_count", left.getColorCounts(), right.getColorCounts());
+        left.getSpecifications().forEach((kind, values) -> {
+            // Unqualified 2x10 can mean a pack count; do not treat it as a geometric contradiction.
+            if (!kind.equals("dimensions:unspecified:2")) {
+                hardIfDisjoint(result, "specification_" + kind, values,
+                    right.getSpecifications().getOrDefault(kind, java.util.Collections.emptySet()));
+            }
+        });
         for (MaterialAttributes.MeasurementKind kind : MaterialAttributes.MeasurementKind.values()) {
             hardIfMeasurementsDisjoint(result, "measurement_" + kind.name().toLowerCase(),
                 left.getMeasurements(kind), right.getMeasurements(kind));

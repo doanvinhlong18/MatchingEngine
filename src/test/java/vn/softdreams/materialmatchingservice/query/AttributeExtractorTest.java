@@ -6,7 +6,41 @@ import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
 
 class AttributeExtractorTest {
+    @Test
+    void preservesInterleavedModelCodesAndInvoiceCodeBoundaries() {
+        assertThat(extractor.extract("Bugi NGK - CPR6EA-9").getModelCodes()).containsExactly("CPR6EA-9");
+        assertThat(extractor.extract("Vòng bi NTN: 6201LLU/2AS").getModelCodes()).containsExactly("6201LLU/2AS");
+        assertThat(extractor.extract("Ắc quy GS GTZ6V GT6A").getModelCodes()).contains("GTZ6V", "GT6A");
+        assertThat(extractor.extract("7C0076BB-Thành phẩm WTZ5S-E(COS)").getModelCodes())
+            .contains("7C0076BB", "WTZ5S-E").doesNotContain("7C0076BB-THANH");
+        assertThat(extractor.extract("Router AX1500-WIFI").getModelCodes()).containsExactly("AX1500-WIFI");
+    }
+
+    @Test
+    void dimensionsAndUnitQuantitiesAreNotModelCodes() {
+        MaterialAttributes value = extractor.extract("Phớt 21x37x7 450ml 415g 0.5mm 12V");
+        assertThat(value.getModelCodes()).isEmpty();
+        assertThat(value.getSpecifications().get("dimensions:unspecified:3")).containsExactly("21x37x7");
+        assertThat(extractor.extract("Lốp 80/90-14").getSpecifications().get("tyre")).containsExactly("80/90-14");
+        assertThat(extractor.extract("Vật tư 2x3cm").getSpecifications().get("dimensions:mm:2")).containsExactly("20x30");
+    }
+
+    @Test
+    void explicitMotorcycleFamiliesDoNotBecomeStationeryOrSilver() {
+        assertThat(extractor.extract("Vòng bi NTN").getProductFamilies()).containsExactly(MaterialAttributes.ProductFamily.BEARING);
+        assertThat(extractor.extract("Bạc đạn 6201").getColors()).doesNotContain("bac");
+        assertThat(extractor.extract("Vỏ xe 80/90-14").getProductFamilies()).containsExactly(MaterialAttributes.ProductFamily.TYRE);
+        assertThat(extractor.extract("Ắc quy GS GT6A").getProductFamilies()).containsExactly(MaterialAttributes.ProductFamily.BATTERY);
+    }
+
     private final AttributeExtractor extractor = new AttributeExtractor();
+
+    @Test
+    void doseAndPackageShorthandAreNotManufacturerModels() {
+        assertThat(extractor.extract("Dorithricin 0,5mg hộp 2 vỉ x 10 viên").getModelCodes()).isEmpty();
+        assertThat(extractor.extract("DEXIPHARM 15 VB C/500 H/100 V/10").getModelCodes()).isEmpty();
+        assertThat(extractor.extract("Bugi NGK CPR6EA-9 5mg").getModelCodes()).containsExactly("CPR6EA-9");
+    }
 
     @Test
     void normalizesMeasurementsAndDecimalSeparators() {

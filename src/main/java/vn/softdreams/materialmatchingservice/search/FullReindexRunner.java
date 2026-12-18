@@ -31,8 +31,8 @@ public class FullReindexRunner implements ApplicationRunner {
             return;
         }
         FullReindexCoordinator.ReindexReport report = coordinator.execute();
-        log.info("Full reindex READY index={} active={} L1={}", report.physicalIndex,
-            report.elasticsearchActiveDocuments, report.l1);
+        log.info("Reindex READY scope={} index={} active={} source={} companyId={} L1={}", report.scope,
+            report.physicalIndex, report.elasticsearchActiveDocuments, report.sourceId, report.companyId, report.l1);
         exitIfConfigured();
     }
 

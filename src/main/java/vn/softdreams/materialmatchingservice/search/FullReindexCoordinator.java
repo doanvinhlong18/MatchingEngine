@@ -55,6 +55,15 @@ public class FullReindexCoordinator {
 
     public ReindexReport execute() {
         long startedAt = System.currentTimeMillis();
+        UUID companyId = properties.getReindex().getCompanyId();
+        String sourceId = properties.getReindex().getSourceId();
+        boolean hasSource = sourceId != null && !sourceId.trim().isEmpty();
+        if ((companyId != null) != hasSource) {
+            throw new IllegalArgumentException("Company reindex requires both company-id and source-id");
+        }
+        if (companyId != null) {
+            return executeCompany(sourceRegistry.requireBySourceId(sourceId), companyId, startedAt);
+        }
         store.ensureInitialIndex();
         Map<String, Long> l0 = captureEndOffsets();
         long indexed = 0L;
@@ -81,18 +90,47 @@ public class FullReindexCoordinator {
         return report;
     }
 
+    private ReindexReport executeCompany(CdcSourceRegistry.Source source, UUID companyId, long startedAt) {
+        if (properties.getIndexer().isEnabled() && properties.getIndexer().isWorkersEnabled()) {
+            throw new IllegalArgumentException("Disable indexer workers for a company snapshot");
+        }
+        // Local thesis snapshot: do not consume global CDC or claim a global L1 barrier.
+        log.info("Company reindex source={} companyId={} index={}", source.getSourceId(), companyId,
+            properties.getPhysicalIndex());
+        store.ensureInitialIndex();
+        long indexed = scanSource(source);
+        store.refresh();
+        long active = store.countActive(source.getSourceId(), companyId.toString());
+        if (indexed == 0 || active != indexed || store.countActive() != active) {
+            throw new IllegalStateException("Company reindex validation failed: expected=" + indexed +
+                " tenantActive=" + active + "; use an index containing only this company snapshot");
+        }
+        ReindexReport report = new ReindexReport(properties.getPhysicalIndex(), startedAt, System.currentTimeMillis(),
+            Collections.emptyMap(), Collections.emptyMap(), Collections.singletonMap(source.getSourceId(), indexed),
+            indexed, active, "READY", source.getSourceId(), companyId);
+        store.activateReadAlias();
+        persist(report);
+        meterRegistry.counter("material_matching.search.reindex", "outcome", "company_snapshot_ready").increment();
+        return report;
+    }
+
     private long scanSource(CdcSourceRegistry.Source source) {
         UUID lastId = null;
         long indexed = 0L;
         while (true) {
-            List<MaterialSearchAggregateRepository.MaterialIdentity> page = repository.findActivePage(source, lastId,
-                properties.getReindex().getPageSize());
+            UUID companyId = properties.getReindex().getCompanyId();
+            List<MaterialSearchAggregateRepository.MaterialIdentity> page = companyId == null
+                ? repository.findActivePage(source, lastId, properties.getReindex().getPageSize())
+                : repository.findActivePage(source, companyId, lastId, properties.getReindex().getPageSize());
             if (page.isEmpty()) { return indexed; }
             List<MaterialSearchDocument> documents = new ArrayList<>(page.size());
             Map<String, Object> snapshotPosition = new LinkedHashMap<>();
             snapshotPosition.put("kind", "full-reindex");
             snapshotPosition.put("capturedAt", System.currentTimeMillis());
             for (MaterialSearchAggregateRepository.MaterialIdentity identity : page) {
+                if (companyId != null && !companyId.equals(identity.getCompanyId())) {
+                    throw new IllegalStateException("Repository returned a different company during scoped reindex");
+                }
                 documents.add(repository.reload(source, identity.getCompanyId(), identity.getMaterialGoodsId(), snapshotPosition,
                     "full-reindex", -1, -1L));
                 lastId = identity.getMaterialGoodsId();
@@ -177,7 +215,8 @@ public class FullReindexCoordinator {
     }
 
     private void persist(ReindexReport report) {
-        Path output = Paths.get("target", "full-reindex-watermark.json");
+        Path output = report.companyId == null ? Paths.get("target", "full-reindex-watermark.json") :
+            Paths.get("target", "company-reindex-" + report.companyId + "-" + report.startedAt + ".json");
         try {
             Files.createDirectories(output.getParent());
             objectMapper.writerWithDefaultPrettyPrinter().writeValue(output.toFile(), report);
@@ -200,13 +239,24 @@ public class FullReindexCoordinator {
         public final long snapshotActiveDocuments;
         public final long elasticsearchActiveDocuments;
         public final String status;
+        public final String scope;
+        public final String sourceId;
+        public final UUID companyId;
         public ReindexReport(String physicalIndex, long startedAt, long completedAt, Map<String, Long> l0,
             Map<String, Long> l1, Map<String, Long> sourceCounts, long snapshotActiveDocuments,
             long elasticsearchActiveDocuments, String status) {
+            this(physicalIndex, startedAt, completedAt, l0, l1, sourceCounts, snapshotActiveDocuments,
+                elasticsearchActiveDocuments, status, null, null);
+        }
+        public ReindexReport(String physicalIndex, long startedAt, long completedAt, Map<String, Long> l0,
+            Map<String, Long> l1, Map<String, Long> sourceCounts, long snapshotActiveDocuments,
+            long elasticsearchActiveDocuments, String status, String sourceId, UUID companyId) {
             this.physicalIndex = physicalIndex; this.startedAt = startedAt; this.completedAt = completedAt;
             this.l0 = l0; this.l1 = l1; this.sourceCounts = sourceCounts;
             this.snapshotActiveDocuments = snapshotActiveDocuments;
             this.elasticsearchActiveDocuments = elasticsearchActiveDocuments; this.status = status;
+            this.sourceId = sourceId; this.companyId = companyId;
+            this.scope = companyId == null ? "FULL_CDC_BARRIER" : "COMPANY_SNAPSHOT";
         }
     }
 }

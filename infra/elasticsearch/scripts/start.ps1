@@ -6,6 +6,11 @@ $ErrorActionPreference = 'Stop'
 
 $EsUrl = 'http://localhost:9200'
 
+$securityScript = Join-Path $PSScriptRoot 'setup-security.sh'
+if (-not (Test-Path -LiteralPath $securityScript -PathType Leaf)) {
+    throw "Missing security bootstrap file: $securityScript. Restore it from Git before starting the stack."
+}
+
 Invoke-LocalCompose up -d elasticsearch
 
 Write-Host 'Waiting for Elasticsearch to answer HTTP ...'
@@ -34,4 +39,6 @@ if ($code -eq 401) {
 
 # setup runs again on every up (idempotent) and Kibana waits for it.
 Invoke-LocalCompose up -d
+# A running Kibana can retain the security state from before Elasticsearch was recreated.
+Invoke-LocalCompose restart kibana
 & (Join-Path $PSScriptRoot 'test-infrastructure.ps1')

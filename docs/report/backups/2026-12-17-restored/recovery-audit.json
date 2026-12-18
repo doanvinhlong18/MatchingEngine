@@ -1,0 +1,231 @@
+{
+  "before": "C:\\Users\\Admin\\AppData\\Local\\Temp\\browser-use\\exports\\Báo cáo đồ án tốt nghiệp-34418a8e-06a3-4de0-8fc8-7ee43768abe1.docx",
+  "after": "C:\\Users\\Admin\\AppData\\Local\\Temp\\browser-use\\exports\\Báo cáo đồ án tốt nghiệp-046361e1-9e39-47db-9860-25e274754d38.docx",
+  "all_paragraph_text_equal": true,
+  "media_content_equal": true,
+  "image_order_equal": true,
+  "image_sizes_equal": true,
+  "tables_identical": true,
+  "section_properties_equal": true,
+  "paragraph_properties_equal": true,
+  "changed_parts": [
+    "word/document.xml",
+    "word/_rels/document.xml.rels",
+    "word/media/image15.png",
+    "word/media/image8.png",
+    "word/media/image11.png",
+    "word/media/image22.jpg",
+    "word/media/image5.png",
+    "word/media/image17.jpg",
+    "word/media/image16.png",
+    "word/media/image9.png",
+    "word/media/image12.png",
+    "word/media/image21.jpg",
+    "word/media/image1.png",
+    "word/media/image18.jpg",
+    "word/media/image13.png",
+    "word/media/image2.png",
+    "word/media/image14.png"
+  ],
+  "part_names_equal": false,
+  "body_block_count": [
+    766,
+    766
+  ],
+  "changed_body_blocks": [
+    {
+      "index": 3,
+      "tag": "p",
+      "text": ""
+    },
+    {
+      "index": 12,
+      "tag": "p",
+      "text": ""
+    },
+    {
+      "index": 192,
+      "tag": "p",
+      "text": ""
+    },
+    {
+      "index": 220,
+      "tag": "p",
+      "text": ""
+    },
+    {
+      "index": 224,
+      "tag": "p",
+      "text": ""
+    },
+    {
+      "index": 226,
+      "tag": "p",
+      "text": ""
+    },
+    {
+      "index": 249,
+      "tag": "p",
+      "text": ""
+    },
+    {
+      "index": 254,
+      "tag": "p",
+      "text": ""
+    },
+    {
+      "index": 263,
+      "tag": "p",
+      "text": ""
+    },
+    {
+      "index": 268,
+      "tag": "p",
+      "text": ""
+    },
+    {
+      "index": 290,
+      "tag": "p",
+      "text": ""
+    },
+    {
+      "index": 316,
+      "tag": "p",
+      "text": ""
+    },
+    {
+      "index": 555,
+      "tag": "p",
+      "text": ""
+    },
+    {
+      "index": 561,
+      "tag": "p",
+      "text": ""
+    },
+    {
+      "index": 579,
+      "tag": "p",
+      "text": ""
+    },
+    {
+      "index": 594,
+      "tag": "p",
+      "text": ""
+    },
+    {
+      "index": 596,
+      "tag": "p",
+      "text": ""
+    },
+    {
+      "index": 598,
+      "tag": "p",
+      "text": ""
+    },
+    {
+      "index": 600,
+      "tag": "p",
+      "text": ""
+    },
+    {
+      "index": 602,
+      "tag": "p",
+      "text": ""
+    },
+    {
+      "index": 604,
+      "tag": "p",
+      "text": ""
+    },
+    {
+      "index": 623,
+      "tag": "p",
+      "text": "Hình 5.10. Độ trễ P50 và P95 theo kích thước lô"
+    }
+  ],
+  "external_links_before": [
+    [
+      "https://debezium.io/documentation/reference/3.2/",
+      "External"
+    ],
+    [
+      "https://kafka.apache.org/documentation/",
+      "External"
+    ],
+    [
+      "https://www.elastic.co/guide/en/elasticsearch/reference/8.19/index.html",
+      "External"
+    ]
+  ],
+  "external_links_after": [
+    [
+      "https://debezium.io/documentation/reference/3.2/",
+      "External"
+    ],
+    [
+      "https://kafka.apache.org/documentation/",
+      "External"
+    ],
+    [
+      "https://www.elastic.co/guide/en/elasticsearch/reference/8.19/index.html",
+      "External"
+    ]
+  ],
+  "external_links_equal": true,
+  "internal_links_equal": true,
+  "document_xml_identical_except_export_image_names": true,
+  "word/styles.xml_identical": true,
+  "word/numbering.xml_identical": true,
+  "word/comments.xml_identical": true,
+  "word/commentsExtended.xml_identical": true,
+  "word/commentsExtensible.xml_identical": true,
+  "word/commentsIds.xml_identical": true,
+  "headers_footers_identical": true,
+  "remaining_figure_list_page_numbers": [
+    [
+      "Hình 5.1. Luồng áp dụng gợi ý vật tư trong xử lý hóa đơn đồng bộ từ thuế",
+      "63"
+    ],
+    [
+      "Hình 5.2. Kiến trúc các thành phần phục vụ đối sánh trong luồng đồng bộ thuế",
+      "64"
+    ],
+    [
+      "Hình 5.3. Định tuyến giữa luồng cơ sở và mmBERT bằng ConfidenceGate",
+      "67"
+    ],
+    [
+      "Hình 5.4. Danh sách hóa đơn bán ra và trạng thái xử lý",
+      ""
+    ],
+    [
+      "Hình 5.5. Danh sách hóa đơn và chức năng phân trang",
+      ""
+    ],
+    [
+      "Hình 5.6. Danh sách dòng hàng và gợi ý mã vật tư",
+      ""
+    ],
+    [
+      "Hình 5.7. Các dòng hàng chưa được gán mã vật tư",
+      ""
+    ],
+    [
+      "Hình 5.8. Kế toán chọn lại và xác nhận vật tư hàng hóa",
+      ""
+    ],
+    [
+      "Hình 5.9. Màn hình thêm vật tư hàng hóa mới",
+      ""
+    ],
+    [
+      "Hình 5.10. Độ trễ P50 và P95 theo kích thước lô",
+      "71"
+    ],
+    [
+      "Hình 5.11. Thông lượng hoàn tất và P95 khi tăng mức đồng thời",
+      "72"
+    ]
+  ]
+}

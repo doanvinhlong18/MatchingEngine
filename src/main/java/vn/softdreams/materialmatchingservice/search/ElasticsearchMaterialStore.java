@@ -204,6 +204,18 @@ public class ElasticsearchMaterialStore {
         return header.toString();
     }
 
+    public void refresh() {
+        perform(new Request("POST", "/" + properties.getPhysicalIndex() + "/_refresh"), "refresh");
+    }
+
+    public long countActive(String sourceId, String companyId) {
+        ObjectNode body = objectMapper.createObjectNode();
+        addTenantFilter(body.putObject("query").putObject("bool").putArray("filter"), sourceId, companyId);
+        Request request = new Request("POST", "/" + properties.getPhysicalIndex() + "/_count");
+        request.setEntity(jsonEntity(body.toString()));
+        return parse(perform(request, "count_tenant")).path("count").asLong();
+    }
+
     /** Count full literal code/name collisions across the tenant, not just the retrieved top-K. */
     public List<String> uniqueExactCandidates(String sourceId, String companyId, List<MaterialSearchDocument> candidates) {
         if (candidates.isEmpty()) { return Collections.emptyList(); }
@@ -261,6 +273,15 @@ public class ElasticsearchMaterialStore {
         ArrayNode should = bool.putArray("should");
         termBoost(should, "normalizedCode", query.getLexicalKey(), 100d);
         termBoost(should, "normalizedName", query.getLexicalKey(), 80d);
+        if (properties.getAdaptive().isModelCodeRetrievalEnabled()) {
+            QueryNormalizer normalizer = new QueryNormalizer();
+            for (String model : query.getModelCodes()) {
+                // Codes must be literal; fuzzy matching CPR6EA against CPR8EA is unsafe.
+                termBoost(should, "normalizedCode", normalizer.toLexicalKey(model), 100d);
+                matchPhrase(should, "materialGoodsName", model, 80d);
+                matchPhrase(should, "searchText", model, 40d);
+            }
+        }
         ObjectNode multi = should.addObject().putObject("multi_match");
         multi.put("query", query.getText());
         multi.putArray("fields").add("materialGoodsCode^8").add("materialGoodsName^4").add("searchText^2");

@@ -1,0 +1,35 @@
+{
+  "verified": true,
+  "reportUrl": "https://docs.google.com/document/d/1fWTmcv8y_0hYxB4fw4vq6XzGEAmqFlmB-_mLbQKN3wg/edit?tab=t.0",
+  "sourceRun": "benchmark\\reports\\live-grpc-latency-main-20261217-195454",
+  "reviewedSubsections": 3,
+  "sectionContainsOnlyLocalLatency": true,
+  "oldLatencyImagesRemoved": 2,
+  "unrelatedImagesUnchanged": true,
+  "accuracyTableUnchanged": true,
+  "loadRequestsCompleted": 987,
+  "warmAggregate": [
+    {
+      "batch": 1,
+      "requests": 360,
+      "p50Ms": 92.90245,
+      "p95Ms": 368.5249500000001,
+      "percentile": "linear interpolation at (n-1)*q"
+    },
+    {
+      "batch": 5,
+      "requests": 72,
+      "p50Ms": 582.8621499999999,
+      "p95Ms": 923.0881750000004,
+      "percentile": "linear interpolation at (n-1)*q"
+    },
+    {
+      "batch": 20,
+      "requests": 18,
+      "p50Ms": 2454.5241,
+      "p95Ms": 4496.229769999999,
+      "percentile": "linear interpolation at (n-1)*q"
+    }
+  ],
+  "newSource": "section-5-5.md"
+}

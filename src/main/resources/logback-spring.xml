@@ -72,6 +72,22 @@
         <appender-ref ref="ADAPTIVE_TRACE_FILE"/>
     </logger>
 
+    <springProfile name="do-an">
+    <appender name="ADAPTIVE_HISTORY_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${MATCH_LATENCY_LOG_DIR}/material-adaptive-history.jsonl</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${MATCH_LATENCY_LOG_DIR}/material-adaptive-history.%d{yyyy-MM-dd}.%i.jsonl.gz</fileNamePattern>
+            <maxFileSize>100MB</maxFileSize>
+            <maxHistory>14</maxHistory>
+            <totalSizeCap>4GB</totalSizeCap>
+        </rollingPolicy>
+        <encoder><pattern>%msg%n</pattern><charset>UTF-8</charset></encoder>
+    </appender>
+    <logger name="MATERIAL_ADAPTIVE_HISTORY" level="INFO" additivity="false">
+        <appender-ref ref="ADAPTIVE_HISTORY_FILE"/>
+    </logger>
+    </springProfile>
+
     <root level="INFO">
         <appender-ref ref="CONSOLE"/>
     </root>

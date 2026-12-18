@@ -25,8 +25,10 @@ public class ConfidenceGate {
     private final String policyVersion;
     private final double temperature;
     private final double maximumEntropy;
+    private final boolean requireRetrievalEvidence;
 
     public ConfidenceGate(MaterialSearchProperties properties, ObjectMapper mapper) throws IOException {
+        requireRetrievalEvidence = properties.getAdaptive().isRequireRetrievalEvidence();
         String file = properties.getAdaptive().getGatePolicyFile();
         if (file == null || file.trim().isEmpty()) {
             policy = null;
@@ -59,7 +61,9 @@ public class ConfidenceGate {
         }
     }
 
-    public String getPolicyVersion() { return policyVersion; }
+    public String getPolicyVersion() {
+        return policyVersion + (requireRetrievalEvidence ? "+" + ProductIdentityEvidence.VERSION : "");
+    }
 
     public GateDecision evaluate(QueryFeatures query, List<HybridMaterialCandidate> ranked,
         HybridSearchBranches branches, boolean uniqueLiteralExact, AttributeValidationResult topValidation) {
@@ -76,6 +80,12 @@ public class ConfidenceGate {
         if (policy != null && exactCount == 0 && (Boolean) features.get("distributionValid") &&
             ranked.get(0).getScore() > ranked.get(1).getScore() &&
             number(features, "normalizedEntropy") <= maximumEntropy) {
+            if (requireRetrievalEvidence && (!(Boolean) features.get("branchAgreement") ||
+                !((Boolean) features.get("nameAnchorMatch") ||
+                    (ProductIdentityEvidence.isModelOnlyQuery(query) && (Boolean) features.get("modelCodeAgreement"))) ||
+                (!query.getAttributes().getModelCodes().isEmpty() && !(Boolean) features.get("modelCodeAgreement")))) {
+                return new GateDecision(false, "retrieval_evidence_insufficient", features);
+            }
             return new GateDecision(true, "concentrated_distribution", features);
         }
         return new GateDecision(false, policy == null ? "entropy_policy_unconfigured" : "diffuse_or_ambiguous_distribution", features);
@@ -129,6 +139,11 @@ public class ConfidenceGate {
         result.put("lexicalSimilarity", ranked.isEmpty() ? 0d : ranked.get(0).getLexicalTieBreak());
         result.put("rankingGap", ranked.size() < 2 ? 0d : ranked.get(0).getScore() - ranked.get(1).getScore());
         result.put("hardConflict", validation.isHardRejected());
+        result.put("retrievalEvidenceRequired", requireRetrievalEvidence);
+        result.put("identityEvidenceVersion", ProductIdentityEvidence.VERSION);
+        result.put("nameAnchorMatch", !ranked.isEmpty() && ProductIdentityEvidence.nameAnchorMatches(query, ranked.get(0).getDocument()));
+        result.put("modelCodeAgreement", !ranked.isEmpty() && ProductIdentityEvidence.modelMatches(query, ranked.get(0).getDocument()));
+        result.put("modelOnlyQuery", ProductIdentityEvidence.isModelOnlyQuery(query));
         List<Double> scores = new ArrayList<>();
         boolean valid = ranked.size() >= 5;
         for (int i = 0; i < Math.min(5, ranked.size()); i++) {

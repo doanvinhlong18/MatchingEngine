@@ -3,6 +3,7 @@ package vn.softdreams.materialmatchingservice.search;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "material-matching.search")
@@ -50,10 +51,22 @@ public class MaterialSearchProperties {
 
     public static class Adaptive {
         private String gatePolicyFile;
+        private boolean historyLogEnabled;
+        private boolean modelCodeRetrievalEnabled;
+        private boolean requireRetrievalEvidence;
+        private boolean rejectUnsafeModelFallback;
         private double minimumSelectProbability;
         private double minimumSelectMargin;
         public String getGatePolicyFile() { return gatePolicyFile; }
         public void setGatePolicyFile(String value) { gatePolicyFile = value; }
+        public boolean isHistoryLogEnabled() { return historyLogEnabled; }
+        public void setHistoryLogEnabled(boolean value) { historyLogEnabled = value; }
+        public boolean isModelCodeRetrievalEnabled() { return modelCodeRetrievalEnabled; }
+        public void setModelCodeRetrievalEnabled(boolean value) { modelCodeRetrievalEnabled = value; }
+        public boolean isRequireRetrievalEvidence() { return requireRetrievalEvidence; }
+        public void setRequireRetrievalEvidence(boolean value) { requireRetrievalEvidence = value; }
+        public boolean isRejectUnsafeModelFallback() { return rejectUnsafeModelFallback; }
+        public void setRejectUnsafeModelFallback(boolean value) { rejectUnsafeModelFallback = value; }
         public double getMinimumSelectProbability() { return minimumSelectProbability; }
         public void setMinimumSelectProbability(double value) { minimumSelectProbability = value; }
         public double getMinimumSelectMargin() { return minimumSelectMargin; }
@@ -370,6 +383,8 @@ public class MaterialSearchProperties {
     public static class Reindex {
         private boolean enabled;
         private boolean execute;
+        private UUID companyId;
+        private String sourceId;
         private int pageSize = 500;
         private Duration barrierTimeout = Duration.ofMinutes(30);
         private boolean exitAfterRun = true;
@@ -378,6 +393,10 @@ public class MaterialSearchProperties {
         public void setEnabled(boolean enabled) { this.enabled = enabled; }
         public boolean isExecute() { return execute; }
         public void setExecute(boolean execute) { this.execute = execute; }
+        public UUID getCompanyId() { return companyId; }
+        public void setCompanyId(UUID companyId) { this.companyId = companyId; }
+        public String getSourceId() { return sourceId; }
+        public void setSourceId(String sourceId) { this.sourceId = sourceId; }
         public int getPageSize() { return pageSize; }
         public void setPageSize(int pageSize) { this.pageSize = pageSize; }
         public Duration getBarrierTimeout() { return barrierTimeout; }

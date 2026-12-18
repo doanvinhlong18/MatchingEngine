@@ -40,3 +40,9 @@ logs/
 **/__pycache__/
 /benchmark/reports/adaptive-local/
 /benchmark/reports/confidence-gate/
+
+### JVM crash dumps ###
+hs_err_pid*.log
+replay_pid*.log
+
+/models/

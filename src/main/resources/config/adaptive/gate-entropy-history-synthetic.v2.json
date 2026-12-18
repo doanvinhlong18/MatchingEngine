@@ -1,0 +1,21 @@
+{
+  "schema_version": 2,
+  "calibrated": true,
+  "method": "top5-score-entropy.v1",
+  "score_source": "attribute-adjusted-rrf-top5.v1",
+  "policy_version": "history-synthetic-0ed2eaf5307f.v2",
+  "embedding_model_id": "intfloat/multilingual-e5-small@919cfbe11fbf4f1b9bb321007c46c14feaf84227",
+  "temperature": 0.02,
+  "max_normalized_entropy": 0.67,
+  "accepted_samples": 50,
+  "dev_precision": 1.0,
+  "precision_target": 0.99,
+  "minimum_samples": 30,
+  "dev_queries": 480,
+  "eligible_nonexact_dev": 55,
+  "source_report_sha256": "0ed2eaf5307f78596f2d66a72e34590d5990293fa1f1ea09a1231b7dff5bbf38",
+  "dataset_sha256": "54684ac045c50d3178d83d875863f0ce8e6914810a3a6f53a5155a7e1d2970fd",
+  "label_scope": "history-derived synthetic; not independently adjudicated; held-out family split",
+  "retrieval_evidence_required": true,
+  "test_used_to_fit": false
+}

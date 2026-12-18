@@ -135,7 +135,7 @@ public class HybridMaterialSearchService {
     public static MaterialSearchQuery toSearchQuery(QueryFeatures query, float[] vector) {
         String accented = query.getSemanticText();
         return new MaterialSearchQuery(query.getLexicalKey(), query.getRetrievalText(), accented,
-            NORMALIZER.headPhrase(accented), vector);
+            NORMALIZER.headPhrase(accented), List.copyOf(query.getAttributes().getModelCodes()), vector);
     }
 
     private List<float[]> queryVectors(List<QueryFeatures> features) {

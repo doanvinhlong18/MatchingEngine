@@ -44,6 +44,7 @@ import vn.softdreams.materialmatchingservice.search.AdaptiveQueryResult;
 import vn.softdreams.materialmatchingservice.search.CdcSourceRegistry;
 import vn.softdreams.materialmatchingservice.search.MaterialSearchDocument;
 import vn.softdreams.materialmatchingservice.search.MaterialSearchProperties;
+import vn.softdreams.materialmatchingservice.search.MatchingHistoryLog;
 import vn.softdreams.materialmatchingservice.search.MaterialSearchUnit;
 import vn.softdreams.materialmatchingservice.search.evaluation.OnlineEvaluationAssignment;
 import vn.softdreams.materialmatchingservice.search.evaluation.OnlineEvaluationCandidate;
@@ -208,8 +209,22 @@ public class MaterialMatchingGrpcServiceImpl extends MaterialMatchingServiceGrpc
             responseObserver.onNext(builder.build());
             responseObserver.onCompleted();
             outcome = "ok";
+            if (searchProperties.getAdaptive().isHistoryLogEnabled()) {
+                recordMatchingHistory(request, descriptions, builder.build(), hybridAttempt, mode, sourceId,
+                    poolSize, elapsedMs(started));
+            }
         } catch (Exception e) {
             log.error("[gRPC FAIL] match | {}ms | error={}", Duration.between(start, Instant.now()).toMillis(), e.getMessage(), e);
+            if (searchProperties.getAdaptive().isHistoryLogEnabled()) {
+                try {
+                    for (int i = 0; i < descriptions.size(); i++) {
+                        MatchingHistoryLog.write("GRPC_ERROR", Map.of("companyId", request.getCompanyId(),
+                            "queryIndex", i, "queryId", "q" + i, "queryIndexScope", "deduplicated_query",
+                            "queryText", descriptions.get(i), "errorType", e.getClass().getSimpleName(),
+                            "requestElapsedMs", elapsedMs(started)));
+                    }
+                } catch (RuntimeException historyError) { log.warn("Could not record matching error history"); }
+            }
             responseObserver.onError(e);
         } finally {
             latencyLog.info("stage=grpc outcome={} mode={} count={} unique={} preprocessMs={} hybridMs={} poolMs={} poolSize={} resultsMs={} fallback={} totalMs={}",
@@ -222,6 +237,53 @@ public class MaterialMatchingGrpcServiceImpl extends MaterialMatchingServiceGrpc
 
     private static long elapsedMs(long started) {
         return java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+    }
+
+    private void recordMatchingHistory(MatchRequest request, List<String> queries, MatchResponse response,
+        HybridAttempt attempt, String mode, String sourceId, int legacyPoolSize, long elapsed) {
+        try {
+            for (int i = 0; i < queries.size(); i++) {
+                String query = queries.get(i);
+                InvoiceMatchingResult returned = response.getResultsOrThrow(query);
+                AdaptiveQueryResult adaptive = attempt.adaptive == null ? null : attempt.adaptive.get(i);
+                List<Integer> positions = new ArrayList<>();
+                for (int p = 0; p < request.getDescriptionsCount(); p++) {
+                    if (query.equals(request.getDescriptions(p))) { positions.add(p); }
+                }
+                Map<String, Object> event = new LinkedHashMap<>();
+                event.put("companyId", request.getCompanyId()); event.put("sourceId", sourceId);
+                event.put("routingKey", MaterialMatchingDataSourceContextHolder.get());
+                event.put("queryIndex", i); event.put("queryId", "q" + i);
+                event.put("queryIndexScope", "deduplicated_query"); event.put("queryText", query);
+                event.put("inputPositions", positions); event.put("occurrences", positions.size());
+                event.put("processingMode", mode); event.put("legacyPoolSize", legacyPoolSize);
+                event.put("requestElapsedMs", elapsed);
+                event.put("requestInputCount", request.getDescriptionsCount()); event.put("requestUniqueCount", queries.size());
+                event.put("adaptiveDecision", adaptive == null ? null : adaptive.getDecision());
+                event.put("fallback", attempt.failureReason != null || (adaptive != null && adaptive.isFallback()));
+                event.put("fallbackReason", attempt.failureReason != null ? attempt.failureReason :
+                    adaptive != null && adaptive.isFallback() ? adaptive.getReason() : null);
+                event.put("usedLegacy", "LEGACY".equals(mode) || (adaptive != null && adaptive.needsLegacyFallback()));
+                event.put("status", returned.getStatus()); event.put("confidence", returned.getConfidence());
+                event.put("matched", returned.hasMatched() ? historyCandidate(returned.getMatched()) : null);
+                List<Map<String, Object>> candidates = new ArrayList<>();
+                for (MatchedMaterialGoods candidate : returned.getCandidatesList()) { candidates.add(historyCandidate(candidate)); }
+                event.put("candidates", candidates);
+                MatchingHistoryLog.write("GRPC_RESULT", event);
+            }
+        } catch (RuntimeException error) { log.warn("Could not record matching result history"); }
+    }
+
+    private Map<String, Object> historyCandidate(MatchedMaterialGoods candidate) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("score", candidate.getScore());
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (MaterialGoodsRow row : candidate.getRowsList()) {
+            rows.add(Map.of("materialGoodsId", row.getMaterialGoodsId(), "materialGoodsCode", row.getMaterialGoodsCode(),
+                "materialGoodsName", row.getMaterialGoodsName(), "unitName", row.getUnitName()));
+        }
+        result.put("rows", rows);
+        return result;
     }
 
     private HybridAttempt tryHybrid(UUID companyId, List<QueryFeatures> features, boolean requested) {

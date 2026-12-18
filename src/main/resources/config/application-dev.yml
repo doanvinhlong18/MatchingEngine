@@ -117,7 +117,7 @@ material-matching:
     endpoint: http://localhost:9200
     username: material_matching_app
     password: 1SSwumT01PCEmMjHhSquR5SBawp_iCiA
-    physical-index: material-goods-v1-000001
+    physical-index: material-goods-v1-20261217-eb133
     read-alias: material-goods-read-v1
     write-alias: material-goods-write-v1
     lexical-coverage-boost: 8
