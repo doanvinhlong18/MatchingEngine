@@ -93,7 +93,7 @@ src/main/resources/config/  Cấu hình Spring và policy đóng gói
 src/test/         Unit test, integration test và các harness đánh giá
 infra/           Elasticsearch, Kafka/CDC và TEI
 scripts/         Chuẩn bị dữ liệu, replay và tổng hợp kết quả đánh giá
-docs/            Tài liệu kiến trúc, vận hành và báo cáo đồ án
+docs/            Tài liệu kiến trúc, vận hành
 ```
 
 ## Tài liệu liên quan
